@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Reusable component library, dark-mode-safe HTML/SMIL-SVG builder, preview shell,
-and editorial/WeChat DOM linter for the `wechat-editorial-craft` v2 standard.
+Reusable modular component library, dark-mode-safe HTML/SMIL-SVG builder, preview shell,
+and editorial/WeChat DOM linter for the `wechat-editorial-craft` v2.1 standard.
 """
 from __future__ import annotations
 
@@ -79,6 +79,24 @@ def ul_hl(text: str) -> str:
         'border-bottom: 1px solid currentColor; padding-bottom: 2px; '
         '-webkit-box-decoration-break: clone; box-decoration-break: clone;">'
         f"{text}</span>"
+    )
+
+
+def contrast_ul(text: str) -> str:
+    """Subtle coral-red underline strictly for pitfalls, negations, or contrast points."""
+    return (
+        '<span data-v2="hl-contrast" style="color: rgb(17, 24, 39); font-weight: 600; '
+        'border-bottom: 1.5px solid rgba(239, 68, 68, 0.65); padding-bottom: 2px; '
+        '-webkit-box-decoration-break: clone; box-decoration-break: clone;">'
+        f"{text}</span>"
+    )
+
+
+def strike_old(text: str) -> str:
+    """Muted strikethrough for retired habits or deprecated approaches."""
+    return (
+        '<span data-v2="strike-old" style="color: rgb(156, 163, 175); '
+        f'text-decoration: line-through;">{html.escape(text)}</span>'
     )
 
 
@@ -180,6 +198,154 @@ def make_badge_heading(left_lbl: str, right_lbl: str, heading: str) -> str:
         "</section></section></section>"
         '<p style="margin: 0px; font-size: 16px; font-weight: 800; color: rgb(17, 24, 39); '
         f'line-height: 1.55; letter-spacing: 0.4px;">{html.escape(heading)}</p>'
+        "</section></section>"
+    )
+
+
+def make_lead_quote_card(quote_text: str, attribution: str = "") -> str:
+    """Airy light-paper thesis / quote callout with left emerald accent bar (no dashed box)."""
+    attr_html = (
+        '<p style="margin: 8px 0px 0px; font-size: 12px; color: rgb(107, 114, 128); '
+        f'line-height: 1.5; text-align: right;">{html.escape(attribution)}</p>'
+        if attribution
+        else ""
+    )
+    return (
+        '<section style="padding: 0px 12px;" data-v2="quote-card">'
+        '<section style="margin: 18px 0px 22px; background: rgb(249, 250, 251); '
+        'border: 1px solid rgb(229, 231, 235); border-left: 3px solid rgb(13, 167, 125); '
+        'border-radius: 6px; padding: 14px 16px;">'
+        '<p style="margin: 0px; font-size: 14.5px; font-weight: 600; color: rgb(17, 24, 39); '
+        f'line-height: 1.85; text-align: justify;">{html.escape(quote_text)}</p>'
+        f"{attr_html}"
+        "</section></section>"
+    )
+
+
+def make_numbered_steps(items: list[tuple[str, str]]) -> str:
+    """Clean numbered action checklist (flex badge + bold lead + readable body)."""
+    rows: list[str] = []
+    for idx, (title, desc) in enumerate(items, 1):
+        mb = 0 if idx == len(items) else 14
+        rows.append(
+            f'<section style="display: flex; align-items: flex-start; gap: 11px; margin: 0px 0px {mb}px;">'
+            '<section style="width: 22px; height: 22px; border-radius: 5px; background: rgb(31, 41, 55); '
+            'flex-shrink: 0; margin-top: 2px; display: flex; align-items: center; justify-content: center;">'
+            '<p style="margin: 0px; font-family: Menlo, &quot;SF Mono&quot;, Consolas, monospace; '
+            f'font-size: 11px; font-weight: 700; color: rgb(255, 255, 255); line-height: 1;">{idx}</p>'
+            "</section>"
+            '<section style="flex: 1 1 0%; min-width: 0px;">'
+            '<p style="margin: 0px 0px 3px; font-size: 14.5px; font-weight: 700; '
+            f'color: rgb(17, 24, 39); line-height: 1.55;">{html.escape(title)}</p>'
+            '<p style="margin: 0px; font-size: 14px; font-weight: 400; color: rgb(75, 85, 99); '
+            f'line-height: 1.8; text-align: justify;">{html.escape(desc)}</p>'
+            "</section></section>"
+        )
+    return (
+        '<section style="padding: 0px 12px;" data-v2="step-list">'
+        '<section style="margin: 18px 0px 22px; background: rgb(249, 250, 251); '
+        'border: 1px solid rgb(229, 231, 235); border-radius: 8px; padding: 16px 16px;">'
+        + "".join(rows)
+        + "</section></section>"
+    )
+
+
+def make_comparison_table(headers: list[str], rows: list[list[str]], caption: str = "") -> str:
+    """Minimalist light-paper comparison matrix (mobile-wrap safe, dark-mode safe)."""
+    col_n = max(1, len(headers))
+    first_w = "28%" if col_n == 3 else (f"{100 // col_n}%")
+    other_w = "36%" if col_n == 3 else (f"{100 // col_n}%")
+
+    def _col_style(ci: int) -> str:
+        w = first_w if ci == 0 else other_w
+        return f"width: {w}; flex: 0 0 {w}; min-width: 0px; box-sizing: border-box; padding: 9px 10px;"
+
+    head_cells = "".join(
+        f'<section style="{_col_style(ci)}">'
+        '<p style="margin: 0px; font-size: 12px; font-weight: 700; color: rgb(17, 24, 39); '
+        f'line-height: 1.45; overflow-wrap: anywhere;">{html.escape(h)}</p></section>'
+        for ci, h in enumerate(headers)
+    )
+    body_rows: list[str] = []
+    for ri, row in enumerate(rows):
+        bg = "rgb(255, 255, 255)" if ri % 2 == 0 else "rgb(249, 250, 251)"
+        cells = "".join(
+            f'<section style="{_col_style(ci)}">'
+            f'<p style="margin: 0px; font-size: 12.5px; font-weight: {600 if ci == 0 else 400}; '
+            f'color: {"rgb(17, 24, 39)" if ci == 0 else "rgb(55, 65, 81)"}; '
+            f'line-height: 1.65; overflow-wrap: anywhere;">{html.escape(cell)}</p></section>'
+            for ci, cell in enumerate(row[:col_n])
+        )
+        body_rows.append(
+            f'<section style="display: flex; align-items: stretch; background: {bg}; '
+            f'border-top: 1px solid rgb(229, 231, 235);">{cells}</section>'
+        )
+    cap_html = (
+        '<p style="margin: 7px 0px 0px; font-size: 11px; color: rgb(156, 163, 175); '
+        f'line-height: 1.5; text-align: center;">{html.escape(caption)}</p>'
+        if caption
+        else ""
+    )
+    return (
+        '<section style="padding: 0px 12px;" data-v2="editorial-table">'
+        '<section style="margin: 18px 0px 22px;">'
+        '<section style="border: 1px solid rgb(229, 231, 235); border-radius: 8px; overflow: hidden;">'
+        '<section style="display: flex; align-items: stretch; background: rgb(243, 244, 246); '
+        f'border-top: 2px solid rgb(13, 167, 125);">{head_cells}</section>'
+        + "".join(body_rows)
+        + "</section>"
+        + cap_html
+        + "</section></section>"
+    )
+
+
+def make_timeline_list(events: list[tuple[str, str, str]]) -> str:
+    """Chronological milestone rail with emerald node dots (tag/time, title, concise detail)."""
+    nodes: list[str] = []
+    for idx, (stamp, title, detail) in enumerate(events):
+        is_last = idx == len(events) - 1
+        border_l = "none" if is_last else "1px solid rgba(148, 163, 184, 0.45)"
+        pb = "0px" if is_last else "16px"
+        nodes.append(
+            '<section style="display: flex; align-items: stretch;">'
+            '<section style="width: 18px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center;">'
+            '<section style="width: 8px; height: 8px; border-radius: 50%; background: rgb(13, 167, 125); '
+            'margin-top: 6px; flex-shrink: 0;"></section>'
+            f'<section style="flex: 1 1 0%; width: 0px; border-left: {border_l}; margin-top: 4px;"></section>'
+            "</section>"
+            f'<section style="flex: 1 1 0%; min-width: 0px; padding: 0px 0px {pb} 10px;">'
+            '<p style="margin: 0px 0px 2px; font-family: Menlo, &quot;SF Mono&quot;, Consolas, monospace; '
+            f'font-size: 10.5px; font-weight: 700; color: rgb(13, 167, 125); line-height: 1.4;">{html.escape(stamp)}</p>'
+            '<p style="margin: 0px 0px 3px; font-size: 14.5px; font-weight: 700; color: rgb(17, 24, 39); '
+            f'line-height: 1.5;">{html.escape(title)}</p>'
+            '<p style="margin: 0px; font-size: 14px; font-weight: 400; color: rgb(75, 85, 99); '
+            f'line-height: 1.8; text-align: justify;">{html.escape(detail)}</p>'
+            "</section></section>"
+        )
+    return (
+        '<section style="padding: 0px 12px;" data-v2="timeline">'
+        '<section style="margin: 18px 0px 22px; padding: 4px 2px;">'
+        + "".join(nodes)
+        + "</section></section>"
+    )
+
+
+def make_clean_image(img_src: str, alt: str = "", caption: str = "", asset_key: str = "") -> str:
+    """Adaptive standalone image: never stretches small images blurry; omits empty caption."""
+    ak = f' data-asset-key="{html.escape(asset_key)}"' if asset_key else ""
+    cap_html = (
+        '<p style="margin: 8px 0px 0px; font-size: 12px; color: rgb(156, 163, 175); '
+        f'line-height: 1.5; text-align: center;">{html.escape(caption)}</p>'
+        if caption.strip()
+        else ""
+    )
+    return (
+        '<section style="padding: 0px 12px;" data-v2="clean-image">'
+        '<section style="margin: 16px 0px 22px; text-align: center;">'
+        f'<img src="{img_src}" alt="{html.escape(alt)}"{ak} '
+        'style="display: block; max-width: 100%; height: auto; margin: 0px auto; '
+        'border-radius: 6px; border: 1px solid rgb(229, 231, 235);">'
+        f"{cap_html}"
         "</section></section>"
     )
 
@@ -391,11 +557,12 @@ def make_mouse_click_svg_card(
 
 
 def make_scrollable_drawer(tag: str, title: str, lines: list[str], height_px: int = 280) -> str:
+    """Use ONLY when the article truly has >=10 lines of long prompt, config, or log."""
     line_count = len(lines)
     char_count = sum(len(re.sub(r"\s+", "", ln)) for ln in lines)
     body_ps = "".join(
         '<p style="margin: 0px 0px 8px; font-size: 12.5px; color: rgb(55, 65, 81); '
-        f'line-height: 1.9; text-align: left; overflow-wrap: anywhere;">{html.escape(ln)}</p>'
+        f'line-height: 1.9; text-align: left; overflow-wrap: anywhere;">{html.escape(ln).replace("  ", "　")}</p>'
         for ln in lines
     )
     return (
@@ -433,9 +600,9 @@ def make_prompt_copy_card(
     title: str,
     prompt_text: str,
     footnote: str = "",
-    badge_right: str = "MIT · OPEN SOURCE",
+    badge_right: str = "OPEN SOURCE",
 ) -> str:
-    """Dark-mode-safe, mobile-wrap-safe light-paper card for copy-paste prompts & URLs."""
+    """Use ONLY when the article provides a real install prompt or URL readers need to copy."""
     foot_html = (
         '<section style="padding: 7px 14px 8px; background: rgb(255, 255, 255); '
         'border-top: 1px solid rgb(229, 231, 235);">'
@@ -490,7 +657,7 @@ def make_emerald_divider() -> str:
 
 def make_colophon_stamp(
     left_env: str = "LOCAL TEST · macOS · Chromium 2x",
-    right_sign: str = "EDITORIAL CRAFT · V2",
+    right_sign: str = "EDITORIAL CRAFT · V2.1",
 ) -> str:
     return (
         '<section style="padding: 0px 12px;" data-v2="colophon">'
@@ -591,27 +758,40 @@ def build_preview_shell(
   body.wx-dark #wechat-body [data-v2="badge-heading"] p:last-child {{ color: #F4F4F5 !important; }}
   body.wx-dark #wechat-body [data-v2="badge-heading"] p[style*="rgb(243, 244, 246)"] {{ background: #262626 !important; color: #9CA3AF !important; }}
   body.wx-dark #wechat-body [data-v2="badge-heading"] p[style*="rgb(255, 255, 255)"] {{ background: #1F1F1F !important; color: #F4F4F5 !important; }}
-  body.wx-dark #wechat-body [data-v2="hl-dot"], body.wx-dark #wechat-body [data-v2="hl-ul"] {{ color: #F4F4F5 !important; }}
+  body.wx-dark #wechat-body [data-v2="hl-dot"],
+  body.wx-dark #wechat-body [data-v2="hl-ul"],
+  body.wx-dark #wechat-body [data-v2="hl-contrast"] {{ color: #F4F4F5 !important; }}
   body.wx-dark #wechat-body span[style*="Menlo"] {{ color: #E4E4E7 !important; }}
   body.wx-dark #wechat-body svg[data-v2-transparent="1"] {{ color: #E4E4E7 !important; }}
   body.wx-dark #wechat-body [data-v2="browser-card"] > section > section,
   body.wx-dark #wechat-body [data-v2="mouse-click-card"] > section > section,
   body.wx-dark #wechat-body [data-v2="prompt-drawer"] > section > section,
-  body.wx-dark #wechat-body [data-v2="copy-card"] > section > section {{ border-color: #2E2E2E !important; background: #212121 !important; }}
+  body.wx-dark #wechat-body [data-v2="copy-card"] > section > section,
+  body.wx-dark #wechat-body [data-v2="editorial-table"] > section > section {{ border-color: #2E2E2E !important; background: #212121 !important; }}
+  body.wx-dark #wechat-body [data-v2="quote-card"] > section,
+  body.wx-dark #wechat-body [data-v2="step-list"] > section {{ background: #212121 !important; border-color: #2E2E2E !important; }}
+  body.wx-dark #wechat-body [data-v2="quote-card"] p:first-child,
+  body.wx-dark #wechat-body [data-v2="step-list"] p[style*="font-weight: 700"],
+  body.wx-dark #wechat-body [data-v2="timeline"] p[style*="rgb(17, 24, 39)"] {{ color: #F4F4F5 !important; }}
+  body.wx-dark #wechat-body [data-v2="step-list"] section[style*="rgb(31, 41, 55)"] {{ background: #0DA77D !important; }}
   body.wx-dark #wechat-body [data-v2="browser-card"] section[style*="rgb(243, 244, 246)"],
   body.wx-dark #wechat-body [data-v2="mouse-click-card"] section[style*="rgb(243, 244, 246)"],
-  body.wx-dark #wechat-body [data-v2="copy-card"] section[style*="rgb(243, 244, 246)"] {{ background: #262626 !important; border-color: #2E2E2E !important; }}
-  body.wx-dark #wechat-body [data-v2="copy-card"] section[style*="rgb(249, 250, 251)"] {{ background: #212121 !important; }}
+  body.wx-dark #wechat-body [data-v2="copy-card"] section[style*="rgb(243, 244, 246)"],
+  body.wx-dark #wechat-body [data-v2="editorial-table"] section[style*="rgb(243, 244, 246)"] {{ background: #262626 !important; border-color: #2E2E2E !important; }}
+  body.wx-dark #wechat-body [data-v2="copy-card"] section[style*="rgb(249, 250, 251)"],
+  body.wx-dark #wechat-body [data-v2="editorial-table"] section[style*="rgb(249, 250, 251)"] {{ background: #212121 !important; border-color: #2E2E2E !important; }}
   body.wx-dark #wechat-body [data-v2="copy-card"] section[style*="rgb(249, 250, 251)"] p {{ color: #F4F4F5 !important; }}
   body.wx-dark #wechat-body [data-v2="browser-card"] section[style*="rgb(255, 255, 255)"],
   body.wx-dark #wechat-body [data-v2="mouse-click-card"] section[style*="rgb(255, 255, 255)"],
   body.wx-dark #wechat-body [data-v2="prompt-drawer"] section[style*="rgb(255, 255, 255)"],
-  body.wx-dark #wechat-body [data-v2="copy-card"] section[style*="rgb(255, 255, 255)"] {{ background: #1B1B1B !important; border-color: #2E2E2E !important; }}
+  body.wx-dark #wechat-body [data-v2="copy-card"] section[style*="rgb(255, 255, 255)"],
+  body.wx-dark #wechat-body [data-v2="editorial-table"] section[style*="rgb(255, 255, 255)"] {{ background: #1B1B1B !important; border-color: #2E2E2E !important; }}
+  body.wx-dark #wechat-body [data-v2="clean-image"] img {{ border-color: #2E2E2E !important; }}
 </style>
 </head>
 <body>
   <div class="toolbar">
-    <div class="tb-title"><span class="tb-dot"></span>wechat-editorial-craft · v2 预览台</div>
+    <div class="tb-title"><span class="tb-dot"></span>wechat-editorial-craft · v2.1 预览台</div>
     <div class="tb-actions">
       <button class="btn active" id="btnDesk" type="button">桌面 677px</button>
       <button class="btn" id="btnMob" type="button">手机 390px</button>
@@ -630,7 +810,7 @@ def build_preview_shell(
       </div>
       <div id="wechat-body">{inner_html}</div>
       <div class="wx-foot">
-        <span>{html.escape(author)} · v2 精修版</span>
+        <span>{html.escape(author)} · v2.1 精修版</span>
         <span>赞 · 分享 · 推荐 · 写留言</span>
       </div>
     </main>
@@ -673,6 +853,13 @@ def lint_v2_article(
     assert len(re.findall(r"<style\b", inner_html, flags=re.I)) == 0, "Found <style> in body"
     assert len(re.findall(r"<h[1-6]\b", inner_html, flags=re.I)) == 0, "Found <h1>-<h6> in body"
     assert len(re.findall(r"<strong\b", inner_html, flags=re.I)) == 0, "Found <strong> in body"
+    style_attrs = re.findall(r'style=(?:"([^"]*)"|\'([^\']*)\')', inner_html, flags=re.I)
+    pre_hits = sum(
+        1 for a, b in style_attrs if re.search(r"white-space\s*:\s*pre\b", a or b, flags=re.I)
+    )
+    assert pre_hits == 0, (
+        "Found white-space: pre in inline style (breaks WeChat paste indentation; use per-line <p>)"
+    )
 
     trans_svgs = re.findall(r'<svg\b[^>]*data-v2-transparent="1"[^>]*>.*?</svg>', inner_html, flags=re.S)
     raw_dark_hits = sum(len(re.findall(r'(?:fill|stroke)="#111827"', sv, flags=re.I)) for sv in trans_svgs)
@@ -687,7 +874,9 @@ def lint_v2_article(
 
     hl_dots = inner_html.count('data-v2="hl-dot"')
     hl_uls = inner_html.count('data-v2="hl-ul"')
-    assert hl_dots + hl_uls <= max_highlights, f"Highlights {hl_dots}+{hl_uls} exceed budget {max_highlights}"
+    hl_contrast = inner_html.count('data-v2="hl-contrast"')
+    total_hl = hl_dots + hl_uls + hl_contrast
+    assert total_hl <= max_highlights, f"Highlights {hl_dots}+{hl_uls}+{hl_contrast} exceed budget {max_highlights}"
     dark_monitors = inner_html.count('data-v2="dark-monitor"')
     assert dark_monitors <= 1, f"Expected <= 1 dark monitor card, got {dark_monitors}"
 
@@ -722,7 +911,7 @@ def lint_v2_article(
     return {
         "transparent_svgs": len(trans_svgs),
         "inline_svgs": len(inline_svgs),
-        "highlights": hl_dots + hl_uls,
+        "highlights": total_hl,
         "dark_monitors": dark_monitors,
         "banned_hits": 0,
         "privacy_hits": 0,
@@ -734,15 +923,28 @@ def _self_test() -> None:
     svg1 = make_inline_vector_svg("测试词", sample_glyph, '<circle cx="32" cy="11" r="5" fill="#0DA77D"></circle>', (48, 5), "5.6s", "0s")
     svg2 = make_inline_vector_svg("另一词", sample_glyph, '<rect x="26" y="7" width="12" height="8" fill="currentColor"></rect>', (48, 5), "6.0s", "1.4s")
     body = wrap_root_section([
-        make_badge_heading("测试章", "V2 KIT", "这是一条单行结论小标题"),
-        wrap_p(f"测试段落包含{svg1}与{dot_hl('关键数字')}，还有{bare_code('editorial_v2_kit.py')}以及{ul_hl('干净下划线')}和{svg2}。"),
-        make_scrollable_drawer("RULE.MD", "示例滚动仓", ["第 1 行示例规矩", "第 2 行人工外发闸门"]),
-        make_prompt_copy_card(
-            "INSTALL",
-            "长按复制发给你的 AI 编程助手",
-            "请帮我安装 wechat-editorial-craft 这个技能：https://github.com/augustscl/wechat-editorial-craft",
-            footnote="兼容 Claude Code · Codex · Cursor · Antigravity",
+        make_badge_heading("示例章", "V2.1 KIT", "按体裁按需取组件，不为凑数塞卡片"),
+        make_lead_quote_card("组件是为正文服务的，文章里没有长配置就零滚动仓，没有安装指令就零复制卡。", "版式原则"),
+        wrap_p(
+            f"测试段落包含{svg1}与{dot_hl('关键数字')}，拿掉{strike_old('旧式彩虹标色')}，"
+            f"用{contrast_ul('反例对比')}和{bare_code('editorial_v2_kit.py')}以及{ul_hl('干净下划线')}和{svg2}。"
         ),
+        make_numbered_steps([
+            ("先判体裁再挑组件", "观点随笔、复盘案例与教程实操各有合适节奏，点缀组件不超过三种。"),
+            ("开篇第二幕一文一景", "从当篇具体物件或冲突动作提炼微缩动效，告别固定爬阶梯。"),
+        ]),
+        make_comparison_table(
+            ["文章体裁", "核心组合", "建议省略"],
+            [
+                ["观点判断", "浅纸正文 + 左竖条金句卡", "0 滚动仓、0 暗黑框、0 复制卡"],
+                ["工具横评", "对比表 + 浅纸浏览器图", "不硬塞长提示词滚动框"],
+            ],
+            caption="按体裁灵活选配对照示例",
+        ),
+        make_timeline_list([
+            ("STAGE 01", "先搭浅纸骨架", "15px 常规字重与干净段落留白先立住阅读节奏。"),
+            ("STAGE 02", "按需装配焦点组件", "仅在信息密度真正需要处放置表格、步骤或滚动仓。"),
+        ]),
         make_emerald_divider(),
         make_colophon_stamp(),
     ])
