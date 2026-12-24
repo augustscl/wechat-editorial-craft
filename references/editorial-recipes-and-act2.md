@@ -1,4 +1,4 @@
-# 文章体裁选配配方与双层跑道动态片头设计规范（v2.2）
+# 文章体裁选配配方与按内容自主生成动态片头规范（v2.3）
 
 写完一篇公众号草稿后，动笔拼装 HTML 之前先停十秒，看清这篇稿子属于哪类体裁、手里有哪些真实素材、文中提到了哪些工具与核心概念，再按需挑选组件与片头模式。排版组件要替内容让路，不能为了炫技把同一套零件表往每篇文章里硬塞。
 
@@ -36,25 +36,30 @@
 
 ---
 
-## 三、双层跑道动态片头（v2.2 主力范式）与三大模式选型指南
+## 三、按正文内容自主生成开篇动图（v2.3 主力范式 · 免中途询问）
 
-`scripts/hero_two_act_kit.py` 主力提供 `1200×330` 纯矢量、零 JS、零 `<text>`、100% `currentColor` 微信深色兼容的**双层跑道可动小人片头**（周期 `6.4s`）：
+`scripts/hero_two_act_kit.py` 主力提供 `1200×330` 纯矢量、零 JS、零 `<text>`、100% `currentColor` 微信深色兼容的**双层跑道可动小人片头**（周期 `6.4s`）。默认由 AI 读完文章正文后直接自主设计并生成，不在中途停下来让作者挑选固定模板：
 
-- **上层常驻圆点阵 LED 品牌招牌（`y=12..124`）**：采用 `17px` 灰度采样均匀圆点阵 LED 灯珠（左段 `currentColor` 自动夜间反白、右段 `#0DA77D` 祖母绿与闪烁竖光标 `|`）+ 极淡点阵背板 + 6 行渐隐镜面倒影，端正醒目、零歪斜锯齿。
-- **下层跑道与 `32×48` 像素可动小人（`y=136..312`）**：脚底紧贴 `y=302` 跑道线与 16 段绿虚线刻度，小人自身局部挂 `shape-rendering="crispEdges"` 并采用 `calcMode="discrete"` 8 帧离散步态摆臂迈腿、双倍频像素弹跳与周期眨眼；本地配置了 `runner_svg_path` / `standing_svg_path` 时自动载入作者专属像素形象，否则走开源默认像素探索小人。
-- **工具名与核心概念 CoreText 平滑纯矢量直出**：通过 `glyph_to_svg_path.swift` 批量把当篇真实工具名与中英文概念词转为平滑贝塞尔 `<path>` 轮廓，零 `<text>`、零锯齿歪斜、100% 微信深色反白。
+- **固定视觉底座（保证账号辨识度与排版端正度）**：
+  - **上层常驻圆点阵 LED 品牌招牌（`y=12..124`）**：`17px` 灰度采样均匀圆点阵 LED 灯珠（左段 `currentColor` 自动夜间反白、右段 `#0DA77D` 祖母绿与闪烁竖光标 `|`）+ 极淡点阵背板 + 6 行渐隐镜面倒影，端正醒目、零歪斜锯齿；
+  - **下层跑道与 `32×48` 像素可动小人（`y=136..312`）**：脚底紧贴 `y=302` 跑道线与 16 段绿虚线刻度，小人自身局部挂 `shape-rendering="crispEdges"` 并采用 `calcMode="discrete"` 8 帧离散步态；本地配置了 `runner_svg_path` / `standing_svg_path` 时自动载入作者专属像素形象，否则走开源默认像素探索小人；
+  - **工具名与核心概念走 CoreText 平滑纯矢量 `<path>`**：通过 `glyph_to_svg_path.swift` 导出平滑贝塞尔轮廓，零 `<text>`、零 1-bit 锯齿歪斜、100% 微信深色反白。
 
-### 三大双层跑道模式对照（严禁每篇重复爬阶梯）
+### 按正文内容自主生成决策树（优先贴合本文机制，不锁死三选一）
 
-| 跑道模式（函数名） | 动作节奏与舞台结构 | 适用文章主题 |
+| 正文核心特征 | AI 自主生成策略与调用入口 | 下层舞台结构与小人动作 |
 | :--- | :--- | :--- |
-| **模式一 · 跑过点亮工具招牌**（`build_runway_spotlight_hero`） | 小人沿跑道从左向右跑过全场，依次弹起左区**工具大字招牌与概念胶囊** → 中区动态实操台（可传入定制 SVG）→ 右区成果监视屏 | 单一重磅 AI 工具实测、开源技能发布、新产品上手报告 |
-| **模式二 · 跑入工作台 + 新旧概念切换**（`build_runway_switch_enter_hero`） | 小人顺 `>>>` 箭头跑向右侧笔记本并**腾空跃入屏幕站定**（旁浮绿勾卡片），左侧主题招牌下方概念条由 `[旧方式] → 旧痛点` 实时切换为 `[新工具/概念] → 新收益` | 商业观点对比、工作流升级、安全护栏拆解、工具选型切换 |
-| **模式三 · 三站流水线跟跑**（`build_runway_pipeline_hero`） | 左站终端 `>_` 逐行敲代码 `>>>` 中站 `stroke-dashoffset` 自绘线框网格与**工具名徽章** `>>>` 右站动态成片窗口（远山帆船滑行 + 祖母绿进度条推进），小人全程跟跑护送 | 代码成片、多步自动化流水线、编程智能体工程实录 |
+| **文章有鲜明的专属机制**（多智能体分发、分流漏斗、账单天平、双轨架构、流程拆解） | **首选 `compose_runway_hero(...)` 现场定制**，组合公开积木 `stage_card_box`、`draw_runway_path`、`pop_in_group`、`pulsing_chevrons`、`vector_text_group`、`vector_pill_badge` | 在 `x=36..1164, y=104..268` 内直接画出本文专属微缩动效；按剧情自选 `runner_mode`：`inspect_stop`（中场驻足调度，注意给站定位置留空位防遮字）、`pass_through`（全场跟跑）或 `leap_in`（跃入终点屏幕） |
+| **单一重磅工具实测 / 专题拆解 / 调研账单** | `build_content_driven_hero(...)` 或 `build_runway_spotlight_hero` + 自动匹配 `STAGE_MOTIFS`（`shield_gate` / `agent_graph` / `data_chart` / `doc_editorial` / `prism_camera`） | 小人跑过左中右三区，依次弹起工具大字招牌与概念胶囊 → 贴合主题的中部动态实操台 → 右侧成果监视屏 |
+| **旧痛点 vs 新方案 / 安全护栏 / 观点选型对比** | `build_content_driven_hero(..., old_way=..., new_way=...)` 或 `build_runway_switch_enter_hero` | 小人顺 `>>>` 箭头跑向右侧笔记本并腾空跃入屏幕站定（旁浮绿勾卡片），左侧概念条由 `[旧方式] → 旧痛点` 实时切为 `[新工具/概念] → 新收益` |
+| **三步工程流水线 / 自动化直推实战** | `build_content_driven_hero(..., pipeline_steps=(...))` 或 `build_runway_pipeline_hero(..., right_visual="auto")` | 左站终端 `>_` 敲代码 `>>>` 中站自绘线框与工具名徽章 `>>>` 右站按主题自动匹配的成果屏（排版文章显示文章卡片、视频/视觉文章显示画面播放器、其余显示指标看板），小人全程跟跑 |
+| **纯观点短随笔 / 极简手记（适合紧凑横幅）** | `build_content_driven_hero(..., layout="two_act")` 或 `build_two_act_hero`（`1246×220`） | 左侧常驻形象 + 右侧点阵 CRT 切入自动匹配的 `SCENE_BUILDERS` 场景（`editorial_scan_wave` / `chaos_to_bento` / `balance_tradeoff` / `agent_relay_network` / `lens_layer_peel`） |
 
-### 兼容保留：v2.1 横向双幕片头（`build_two_act_hero`）
+### 自由定制下层舞台的安全红线
 
-如需保留 `1246×220` 左侧常驻形象 + 右侧点阵 CRT 切入第二幕的横向版式，仍可直接选用 `SCENE_BUILDERS` 里的 5 套非阶梯参考场景（`editorial_scan_wave`、`chaos_to_bento`、`balance_tradeoff`、`agent_relay_network`、`lens_layer_peel`）或调用 `wrap_act2_window`、`rise_group`、`fade_group`、`draw_stroke_path` 自由编排。
+1. **留足站定呼吸位防遮字**：使用 `runner_mode="inspect_stop"` 时，`32×48` 像素小人站定在 `(stop_x, 272)` 约占 `x ∈ [stop_x - 48, stop_x + 48], y ∈ [136, 272]`，左右卡片与文字须避开该站定区。
+2. **严格遵守深色反白契约**：定制 SVG 内部严禁出现 `#111827` 与 `<text>` 标签，深色线框与常规文字统一写 `currentColor`，浅色卡片底衬写 `fill="currentColor" fill-opacity="0.05"`，高亮强调统一用祖母绿 `#0DA77D`（风险阻断用珊瑚红 `#EF4444`）。
+3. **禁止复用老套路**：严禁回退到反复爬阶梯的模板动效，且文字一律走 CoreText 平滑矢量，禁止压回 1-bit 锯齿位图。
 
 ---
 

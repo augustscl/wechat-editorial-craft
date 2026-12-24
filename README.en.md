@@ -1,8 +1,8 @@
-# WeChat Editorial Craft (v2.2)
+# WeChat Editorial Craft (v2.3)
 
 [简体中文](./README.md) | **[English](./README.en.md)**
 
-An open-source Agent Skill for **Claude Code, Google Antigravity, OpenAI Codex, and Cursor** that compiles Markdown articles into pure-inline WeChat Official Account (`mp.weixin.qq.com`) HTML + SMIL SVG layouts featuring a Two-Tier Articulated Runway Runner Masthead engine, adaptive per-archetype component recipes, full WeChat Dark Mode compatibility, 3-state Playwright visual QA, and direct WeChat Draft Box API publishing with cloud readback verification.
+An open-source Agent Skill for **Claude Code, Google Antigravity, OpenAI Codex, and Cursor** that compiles Markdown articles into pure-inline WeChat Official Account (`mp.weixin.qq.com`) HTML + SMIL SVG layouts featuring a content-driven autonomous animated masthead engine, adaptive per-archetype component recipes, full WeChat Dark Mode compatibility, 3-state Playwright visual QA, and direct WeChat Draft Box API publishing with cloud readback verification.
 
 ---
 
@@ -27,13 +27,11 @@ git clone https://github.com/augustscl/wechat-editorial-craft.git \
 
 ---
 
-## Key Features (v2.2 Standard)
+## Key Features (v2.3 Standard)
 
-- **Two-Tier Articulated Runway Runner Masthead (`scripts/hero_two_act_kit.py`)**: Renders a `1200x300` (4:1) zero-JS, zero-`<text>`, `currentColor` dark-mode-safe opening animation (`6.4s` loop) with a persistent wave-illuminated top brand marquee + mirror reflection above a lower runway where an articulated walking/running vector character highlights each article's real tool names and core concepts across 3 narrative modes:
-  1. `build_runway_spotlight_hero`: Runner jogs left-to-right popping up pure-vector Tool/Concept wordmark & pills -> animated center stage -> verified right result monitor.
-  2. `build_runway_switch_enter_hero`: Runner follows `>>>` chevrons and leaps into a right-side Workbench Laptop (switching to standing pose beside a green-check card) while the left concept bar flips dynamically from `[Old]` to `[New]`.
-  3. `build_runway_pipeline_hero`: Runner escorts a 3-stage pipeline (typing `>_` code terminal `>>>` self-drawing wireframe mesh + Tool Badge `>>>` animated landscape output player with gliding sailboat & emerald progress bar).
-  (Also keeps the v2.1 horizontal `build_two_act_hero` engine and its 5 non-staircase scenes for full backward compatibility.)
+- **Content-Driven Autonomous Masthead Engine (`scripts/hero_two_act_kit.py`)**: Renders a `1200x330` zero-JS, zero-`<text>`, `currentColor` dark-mode-safe opening animation (`6.4s` loop) anchored by an upright round-LED dot-matrix top brand marquee (+ 6-row mirror reflection), smooth macOS CoreText pure-Bezier stage typography, and a locally `crispEdges` `32x48` pixel-art runner/standing mascot. Instead of forcing every article into rigid templates, agents automatically tailor the lower stage to each article's content:
+  1. `compose_runway_hero`: Freeform bespoke stage composer with public primitives (`stage_card_box`, `draw_runway_path`, `pop_in_group`, `pulsing_chevrons`, `vector_text_group`, `vector_pill_badge`) and flexible runner choreography (`pass_through`, `inspect_stop`, `leap_in`, `none`).
+  2. `build_content_driven_hero`: Content-aware router & synthesizer that automatically picks or combines topic-matched `STAGE_MOTIFS` (`shield_gate`, `agent_graph`, `data_chart`, `doc_editorial`, `prism_camera`), old-vs-new `switch_enter`, content-matched 3-stage `pipeline` (`editorial_card` / `verified_dashboard` / `landscape`), or compact `1246x220` horizontal `build_two_act_hero` scenes.
 - **Adaptive Per-Archetype Recipes (`references/editorial-recipes-and-act2.md`)**: Routes each article across 6 archetypes to select 2-3 core components plus at most 2 light accents. Enforces zero scrollable drawers when no `>=10`-line prompt/config exists, zero copy cards when no copyable command exists, and zero dark monitor frames on pure essays.
 - **14 Light-Paper Editorial Components + Sole Dark Focus**: Includes left-bar lead quote cards, numbered action checklists, mobile-safe comparison tables, vertical emerald-dot timelines, adaptive standalone images (`max-width: 100%; height: auto`), subtle strikethroughs, contrast underlines, browser frames, horizontal scroll galleries, interactive mouse-click SVG cards, scrollable drawers, copy cards, and at most 1 `#0F1115` dark monitor frame.
 - **Native WeChat Dark Mode (`currentColor`) & Editor Hygiene**: Zero literal `#111827` in transparent SVGs, zero inline `white-space: pre`, zero `<br>` spacers, and zero `<style>` blocks.
