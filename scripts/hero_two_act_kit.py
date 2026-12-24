@@ -1,21 +1,33 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Two-Act 1246x220 Pure-SVG Opening Masthead Engine for `wechat-editorial-craft` v2.1.
+Opening Animated Pure-SVG Masthead Engine for `wechat-editorial-craft` v2.2.
 
-Architecture:
-- Always-On Left Anchor: Loads optional local personal brand SVG mascot from
-  `~/.config/wechat-editorial-craft/brand_profile.json` (kept strictly outside Git),
-  or renders a clean minimal animated geometric emblem for generic open-source use.
-- Act 1 (0.00..0.31 of 7.2s): Crisp LED Dot-Matrix Brand Banner (`led_left` in
-  `currentColor` + `led_right` & blinking vertical cursor in `#0DA77D` emerald) with
-  fading upside-down mirror reflection underneath, collapsing via CRT shutter scale.
-- Act 2 (0.32..0.91 of 7.2s): Bespoke story-driven miniature motion scene tailored to
-  each article's concrete object, contrast, or turning point (`一文一景`). Includes
-  reusable SMIL choreography primitives AND 5 distinct non-staircase scene builders so
-  articles never repeat a single cliché animation.
+Supports two complementary 100% WeChat Dark-Mode-safe (`currentColor`, zero `#111827`,
+zero `<text>`) pure-SVG SMIL opening header architectures:
 
-100% Dark-Mode safe (`currentColor`, zero literal `#111827`).
+1. **Two-Tier Runway Runner Masthead (`1200x300`, 4:1, `dur="6.4s"`, v2.2 Primary)**:
+   - Top Persistent Brand Marquee (`y=12..88`): Per-character wave-illuminated CoreText
+     pure-vector brand banner (`led_left` in `currentColor` + `led_right` in `#0DA77D`)
+     with upside-down mirror reflection and twinkling flank sparkles.
+   - Bottom Runway & Tool/Concept Showcase (`y=96..282`): Articulated walking/running
+     vector mascot (auto-loading optional local `runner_svg_path` & `standing_svg_path`
+     from `~/.config/wechat-editorial-craft/brand_profile.json`, or using the built-in
+     Dark-Mode-safe geometric runner) across 3 distinct story modes:
+       * Mode 1 (`build_runway_spotlight_hero`): Runner passes left-to-right popping up
+         the article's Tool/Concept Vector Wordmark + Tags -> Center Animated Mechanism ->
+         Right Verified Result Monitor.
+       * Mode 2 (`build_runway_switch_enter_hero`): Runner sprints along `>>>` chevrons
+         and leaps into a right-side Workbench Screen (standing beside a green-check card)
+         while the left Tool/Concept headline flips live from `[Old]` to `[New]`.
+       * Mode 3 (`build_runway_pipeline_hero`): Runner escorts a 3-stage pipeline
+         (typing `>_` code terminal `>>>` self-drawing wireframe mesh + Tool Badge `>>>`
+         animated output player with gliding sailboat & advancing progress bar).
+
+2. **Two-Act Horizontal Switch Masthead (`1246x220`, `dur="7.2s"`, v2.1 Legacy/Compatible)**:
+   - Left persistent mascot + Right Act-1 LED dot-matrix CRT wipe -> Act-2 bespoke scene
+     (`editorial_scan_wave`, `chaos_to_bento`, `balance_tradeoff`, `agent_relay_network`,
+     `lens_layer_peel`, or custom choreography primitives).
 """
 from __future__ import annotations
 
@@ -23,11 +35,19 @@ import argparse
 import html
 import json
 import os
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 MASTER_DUR = "7.2s"
+RUNWAY_DUR = "6.4s"
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+_GLYPH_SWIFT = _SCRIPT_DIR / "glyph_to_svg_path.swift"
+_GLYPH_CACHE: dict[tuple[str, float, str], dict] = {}
 
 
 def _fmt(v: float) -> str:
@@ -56,8 +76,166 @@ def load_local_brand_profile() -> dict:
         return {}
 
 
+# ---------------------------------------------------------------------------
+# Pure-Vector Text-to-SVG-Path Engine (Zero <text>, 100% Dark-Mode Safe)
+# ---------------------------------------------------------------------------
+
+def _pillow_dot_fallback(text: str, font_size: float) -> dict:
+    """Cross-platform Pillow raster-to-dot fallback when macOS swift/CoreText is unavailable."""
+    font_candidates = [
+        "/System/Library/Fonts/STHeiti Medium.ttc",
+        "/System/Library/Fonts/PingFang.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    fp = next((p for p in font_candidates if os.path.exists(p)), "")
+    px_sz = max(12, int(round(font_size * 0.72)))
+    font = ImageFont.truetype(fp, px_sz, index=0) if fp else ImageFont.load_default()
+    im = Image.new("L", (max(40, len(text) * px_sz * 2 + 24), px_sz * 2 + 12), 0)
+    dr = ImageDraw.Draw(im)
+    dr.text((4, 4), text, fill=255, font=font)
+    arr = np.array(im)
+    ys, xs = np.where(arr > 110)
+    if len(xs) == 0:
+        return {"width": max(8, int(font_size * 0.5)), "height": int(round(font_size * 1.53)), "d": ""}
+    x0, x1 = int(xs.min()), int(xs.max())
+    y0, y1 = int(ys.min()), int(ys.max())
+    sub = arr[y0 : y1 + 1, x0 : x1 + 1]
+    step = max(1, int(round(font_size / 20.0)))
+    scale = font_size / float(px_sz)
+    segs: list[str] = []
+    for r in range(0, sub.shape[0], step):
+        c = 0
+        while c < sub.shape[1]:
+            if sub[r, c] > 110:
+                c0 = c
+                while c < sub.shape[1] and sub[r, c] > 110:
+                    c += 1
+                rx = 2.0 + c0 * scale
+                ry = font_size * 0.22 + r * scale
+                rw = (c - c0) * scale
+                rh = step * scale + 0.35
+                segs.append(f"M{_fmt1(rx)} {_fmt1(ry)}h{_fmt1(rw)}v{_fmt1(rh)}h-{_fmt1(rw)}Z")
+            else:
+                c += 1
+    w = int(round((x1 - x0 + 1) * scale)) + 6
+    h = int(round(font_size * 1.53))
+    return {"width": w, "height": h, "d": "".join(segs)}
+
+
+def export_vector_glyphs(
+    phrases: list[str],
+    font_size: float = 24.0,
+    font_name: str = "PingFangSC-Semibold",
+) -> dict[str, dict]:
+    """Batch-export pure Bezier SVG `<path>` glyphs via macOS CoreText (with Pillow fallback)."""
+    unique = []
+    for p in phrases:
+        if p and (font_name, font_size, p) not in _GLYPH_CACHE and p not in unique:
+            unique.append(p)
+
+    if unique:
+        if shutil.which("swift") and _GLYPH_SWIFT.exists():
+            with tempfile.TemporaryDirectory() as td:
+                out_json = Path(td) / "glyphs.json"
+                cmd = [
+                    "swift", str(_GLYPH_SWIFT),
+                    "--out", str(out_json),
+                    "--size", f"{font_size:.1f}",
+                    "--font", font_name,
+                    *unique,
+                ]
+                res = subprocess.run(cmd, capture_output=True, text=True)
+                if res.returncode == 0 and out_json.exists():
+                    data = json.loads(out_json.read_text(encoding="utf-8"))
+                    for k, v in data.items():
+                        _GLYPH_CACHE[(font_name, font_size, k)] = v
+        for p in unique:
+            if (font_name, font_size, p) not in _GLYPH_CACHE:
+                _GLYPH_CACHE[(font_name, font_size, p)] = _pillow_dot_fallback(p, font_size)
+
+    return {p: _GLYPH_CACHE[(font_name, font_size, p)] for p in phrases if p}
+
+
+def vector_text_group(
+    text: str,
+    x: float,
+    y: float,
+    font_size: float = 24.0,
+    fill: str = "currentColor",
+    max_width: float | None = None,
+    align: str = "left",
+    font_name: str = "PingFangSC-Semibold",
+    shadow_fill: str = "",
+    shadow_dx: float = 2.5,
+    shadow_dy: float = 2.5,
+    shadow_opacity: float = 0.20,
+) -> tuple[str, float, float]:
+    """Place a pure-vector `<path>` phrase at `(x, y)` (top-left/center/right) without `<text>`."""
+    g = export_vector_glyphs([text], font_size=font_size, font_name=font_name)[text]
+    gw, gh, d = float(g["width"]), float(g["height"]), g["d"]
+    sc = 1.0
+    if max_width is not None and gw > max_width and gw > 0:
+        sc = max_width / gw
+    rw = gw * sc
+    rh = gh * sc
+    tx = x if align == "left" else (x - rw / 2.0 if align == "center" else x - rw)
+    sh = ""
+    if shadow_fill and d:
+        sh = (
+            f'<path d="{d}" fill="{shadow_fill}" fill-opacity="{shadow_opacity}" '
+            f'transform="translate({_fmt1(shadow_dx / sc)} {_fmt1(shadow_dy / sc)})"></path>'
+        )
+    main = f'<path d="{d}" fill="{fill}"></path>' if d else ""
+    svg = (
+        f'<g transform="translate({_fmt1(tx)} {_fmt1(y)}) scale({_fmt(sc)})">'
+        f"{sh}{main}</g>"
+    )
+    return svg, rw, rh
+
+
+def vector_pill_badge(
+    text: str,
+    x: float,
+    y: float,
+    height: float = 34.0,
+    font_size: float = 17.0,
+    bg_fill: str = "#0DA77D",
+    bg_opacity: float = 0.14,
+    border_stroke: str = "#0DA77D",
+    text_fill: str = "#0DA77D",
+    pad_x: float = 14.0,
+    max_width: float | None = None,
+    rx: float = 8.0,
+) -> tuple[str, float]:
+    """Render a dark-mode-safe rounded pill with pure-vector CoreText `<path>` text inside."""
+    max_txt_w = (max_width - pad_x * 2) if max_width else None
+    g = export_vector_glyphs([text], font_size=font_size)[text]
+    gw, gh, d = float(g["width"]), float(g["height"]), g["d"]
+    sc = 1.0
+    if max_txt_w is not None and gw > max_txt_w and gw > 0:
+        sc = max_txt_w / gw
+    rw = gw * sc
+    rh = gh * sc
+    pw = rw + pad_x * 2
+    tx = x + pad_x
+    ty = y + (height - rh) / 2.0 + 0.5
+    stroke_attr = f' stroke="{border_stroke}" stroke-width="1.4"' if border_stroke else ""
+    svg = (
+        f'<rect x="{_fmt1(x)}" y="{_fmt1(y)}" width="{_fmt1(pw)}" height="{_fmt1(height)}" rx="{_fmt1(rx)}" '
+        f'fill="{bg_fill}" fill-opacity="{bg_opacity}"{stroke_attr}></rect>'
+        f'<g transform="translate({_fmt1(tx)} {_fmt1(ty)}) scale({_fmt(sc)})">'
+        f'<path d="{d}" fill="{text_fill}"></path></g>'
+    )
+    return svg, pw
+
+
+# ---------------------------------------------------------------------------
+# Generic Open-Source Mascots (Zero Personal Assets)
+# ---------------------------------------------------------------------------
+
 def default_left_emblem_svg() -> str:
-    """Clean dark-mode-safe minimal animated editorial emblem when no personal mascot is configured."""
+    """Clean dark-mode-safe minimal animated editorial emblem for v2.1 horizontal layout."""
     return (
         '<ellipse cx="99" cy="198" rx="34" ry="5" fill="currentColor" fill-opacity="0.14">'
         '<animate attributeName="rx" values="34;28;34" dur="2.8s" repeatCount="indefinite"></animate>'
@@ -79,8 +257,675 @@ def default_left_emblem_svg() -> str:
     )
 
 
+def default_geometric_runner_svg(stride_dur: str = "0.64s") -> str:
+    """Articulated minimalist geometric runner anchored at foot-ground `(0, 0)` (height ~142px)."""
+    shadow = (
+        '<ellipse cx="0" cy="1" rx="20" ry="3.5" fill="currentColor" fill-opacity="0.18">'
+        f'<animate attributeName="rx" values="20;15;20;15;20" keyTimes="0;0.25;0.5;0.75;1" dur="{stride_dur}" repeatCount="indefinite"></animate>'
+        "</ellipse>"
+    )
+    back_arm = (
+        '<g>'
+        f'<animateTransform attributeName="transform" type="rotate" values="28 5 -86;-26 5 -86;28 5 -86" '
+        f'keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
+        '<path d="M1 -86 A4.5 4.5 0 0 1 9.5 -86 L14 -60 L6.5 -58 L0.5 -76 Z" fill="currentColor" fill-opacity="0.45"></path>'
+        "</g>"
+    )
+    back_leg = (
+        '<g>'
+        f'<animateTransform attributeName="transform" type="rotate" values="-28 3 -48;28 3 -48;-28 3 -48" '
+        f'keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
+        '<rect x="-2" y="-50" width="10" height="44" rx="5" fill="currentColor" fill-opacity="0.48"></rect>'
+        '<rect x="-2" y="-9" width="18" height="9" rx="4" fill="currentColor" fill-opacity="0.65"></rect>'
+        "</g>"
+    )
+    front_leg = (
+        '<g>'
+        f'<animateTransform attributeName="transform" type="rotate" values="28 -3 -48;-28 -3 -48;28 -3 -48" '
+        f'keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
+        '<rect x="-8" y="-50" width="10" height="44" rx="5" fill="currentColor" fill-opacity="0.82"></rect>'
+        '<rect x="-8" y="-9" width="18" height="9" rx="4" fill="#0DA77D"></rect>'
+        "</g>"
+    )
+    torso = (
+        '<rect x="-15" y="-94" width="32" height="50" rx="11" fill="currentColor" fill-opacity="0.85"></rect>'
+        '<rect x="3" y="-82" width="10" height="6" rx="2" fill="#0DA77D"></rect>'
+        '<rect x="-20" y="-144" width="44" height="44" rx="14" fill="currentColor" fill-opacity="0.10" '
+        'stroke="currentColor" stroke-width="2.4"></rect>'
+        '<rect x="-4" y="-128" width="22" height="12" rx="5" fill="#0DA77D"></rect>'
+        '<circle cx="11" cy="-122" r="2.6" fill="#FFFFFF"></circle>'
+    )
+    front_arm = (
+        '<g>'
+        f'<animateTransform attributeName="transform" type="rotate" values="-28 -6 -85;30 -6 -85;-28 -6 -85" '
+        f'keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
+        '<path d="M-10.5 -85 A4.5 4.5 0 0 1 -1.5 -85 L4 -60 L-3.5 -57.5 L-11 -75 Z" fill="#0DA77D"></path>'
+        "</g>"
+    )
+    return (
+        shadow
+        + '<g>'
+        f'<animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0;0 -4;0 0" '
+        f'keyTimes="0;0.25;0.5;0.75;1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
+        + back_arm + back_leg + front_leg + torso + front_arm + "</g>"
+    )
+
+
+def default_geometric_standing_svg() -> str:
+    """Matching standing geometric mascot anchored at `(0, 0)`."""
+    return (
+        '<ellipse cx="0" cy="1" rx="18" ry="3.4" fill="currentColor" fill-opacity="0.18"></ellipse>'
+        '<g>'
+        '<animateTransform attributeName="transform" type="translate" values="0 0;0 -2.4;0 0" dur="2.4s" repeatCount="indefinite"></animateTransform>'
+        '<rect x="1" y="-50" width="9" height="44" rx="4.5" fill="currentColor" fill-opacity="0.52"></rect>'
+        '<rect x="1" y="-8" width="16" height="8" rx="3.5" fill="currentColor" fill-opacity="0.7"></rect>'
+        '<rect x="-10" y="-50" width="9" height="44" rx="4.5" fill="currentColor" fill-opacity="0.82"></rect>'
+        '<rect x="-10" y="-8" width="16" height="8" rx="3.5" fill="#0DA77D"></rect>'
+        '<rect x="-15" y="-94" width="32" height="50" rx="11" fill="currentColor" fill-opacity="0.85"></rect>'
+        '<rect x="3" y="-82" width="10" height="6" rx="2" fill="#0DA77D"></rect>'
+        '<rect x="-20" y="-144" width="44" height="44" rx="14" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="2.4"></rect>'
+        '<rect x="-4" y="-128" width="22" height="12" rx="5" fill="#0DA77D"></rect>'
+        '<circle cx="11" cy="-122" r="2.6" fill="#FFFFFF"></circle>'
+        '<rect x="-13" y="-86" width="8" height="32" rx="4" fill="#0DA77D"></rect>'
+        "</g>"
+    )
+
+
+def _resolve_brand_and_rigs(
+    led_left: str | None,
+    led_right: str | None,
+    runner_svg: str | None,
+    standing_svg: str | None,
+    use_local_profile: bool,
+) -> tuple[str, str, str, str]:
+    prof = load_local_brand_profile() if use_local_profile else {}
+    l_txt = prof.get("led_left", "EDITORIAL") if led_left is None else led_left
+    r_txt = prof.get("led_right", "CRAFT STUDIO") if led_right is None else led_right
+
+    if runner_svg is None:
+        rp = prof.get("runner_svg_path", "")
+        if rp and Path(rp).expanduser().exists():
+            runner_svg = Path(rp).expanduser().read_text(encoding="utf-8")
+        else:
+            runner_svg = default_geometric_runner_svg()
+
+    if standing_svg is None:
+        sp = prof.get("standing_svg_path", "")
+        if sp and Path(sp).expanduser().exists():
+            standing_svg = Path(sp).expanduser().read_text(encoding="utf-8")
+        else:
+            standing_svg = default_geometric_standing_svg()
+
+    return l_txt, r_txt, runner_svg, standing_svg
+
+
 # ---------------------------------------------------------------------------
-# Act-1 LED Dot-Matrix Brand Banner + Upside-Down Mirror Reflection + CRT Wipe
+# v2.2 Two-Tier 1200x300 (4:1) Runway Masthead Components
+# ---------------------------------------------------------------------------
+
+def build_top_brand_marquee(
+    led_left: str = "EDITORIAL",
+    led_right: str = "CRAFT STUDIO",
+    dur: str = RUNWAY_DUR,
+) -> str:
+    """
+    Persistent top brand marquee (`y=10..86` on `1200x300`) with per-character wave
+    illumination (`0.60 -> 1.0`), flipped `0.10`-opacity mirror reflection, and sparkles.
+    100% pure `<path>` (zero `<text>`) & WeChat Dark Mode compatible (`currentColor`).
+    """
+    tokens: list[tuple[str, str]] = []
+    for ch in led_left:
+        if ch.strip():
+            tokens.append((ch, "currentColor"))
+        else:
+            tokens.append((" ", "currentColor"))
+    if led_left and led_right:
+        tokens.append((" ", "currentColor"))
+    for ch in led_right:
+        if ch.strip():
+            tokens.append((ch, "#0DA77D"))
+        else:
+            tokens.append((" ", "#0DA77D"))
+
+    non_space = [ch for ch, _ in tokens if ch != " "]
+    font_size = 38.0
+    glyph_map = export_vector_glyphs(non_space, font_size=font_size)
+
+    # Measure total width with pleasant tracking
+    char_gap = 2.0
+    space_w = 14.0
+    widths = [space_w if ch == " " else float(glyph_map[ch]["width"]) for ch, _ in tokens]
+    total_w = sum(widths) + char_gap * max(0, len(tokens) - 1)
+    max_avail = 880.0
+    sc = min(1.0, max_avail / total_w) if total_w > 0 else 1.0
+    scaled_w = total_w * sc
+    start_x = (1200.0 - scaled_w) / 2.0
+    y_top = 12.0
+
+    main_chars: list[str] = []
+    refl_chars: list[str] = []
+    n_lit = max(1, len(non_space))
+    lit_idx = 0
+    cur_x = 0.0
+    for (ch, color), w in zip(tokens, widths):
+        if ch == " ":
+            cur_x += w + char_gap
+            continue
+        d = glyph_map[ch]["d"]
+        t0 = round(0.05 + (lit_idx / n_lit) * 0.28, 4)
+        t1 = round(min(0.42, t0 + 0.045), 4)
+        lit_idx += 1
+        if d:
+            main_chars.append(
+                f'<g transform="translate({_fmt1(cur_x)} 0)" opacity="0.62">'
+                f'<animate attributeName="opacity" values="0.62;0.62;1;1;0.62;0.62" '
+                f'keyTimes="0;{t0:.4f};{t1:.4f};0.88;0.95;1" dur="{dur}" repeatCount="indefinite"></animate>'
+                f'<path d="{d}" fill="{color}"></path></g>'
+            )
+            refl_chars.append(
+                f'<g transform="translate({_fmt1(cur_x)} 0)">'
+                f'<path d="{d}" fill="{color}"></path></g>'
+            )
+        cur_x += w + char_gap
+
+    # Mirror reflection directly under baseline (~y=60 -> flipped down to y=62..80)
+    refl_y = y_top + (font_size * 1.18) * sc * 1.34 + 6.0
+    sparkles = (
+        f'<g transform="translate({_fmt1(max(80.0, start_x - 46.0))} 38)">'
+        '<g><animateTransform attributeName="transform" type="scale" values="0.7;1.18;0.7" dur="4.2s" repeatCount="indefinite"></animateTransform>'
+        '<path d="M0 -8 Q1.2 -1.2 8 0 Q1.2 1.2 0 8 Q-1.2 1.2 -8 0 Q-1.2 -1.2 0 -8 Z" fill="#0DA77D" fill-opacity="0.72"></path></g></g>'
+        f'<g transform="translate({_fmt1(min(1120.0, start_x + scaled_w + 42.0))} 44)">'
+        '<g><animateTransform attributeName="transform" type="scale" values="1.15;0.65;1.15" dur="4.8s" repeatCount="indefinite"></animateTransform>'
+        '<path d="M0 -7 Q1.1 -1.1 7 0 Q1.1 1.1 0 7 Q-1.1 1.1 -7 0 Q-1.1 -1.1 0 -7 Z" fill="#F59E0B" fill-opacity="0.78"></path></g></g>'
+        f'<g transform="translate({_fmt1(min(1152.0, start_x + scaled_w + 76.0))} 24)">'
+        '<g><animateTransform attributeName="transform" type="scale" values="0.6;1.1;0.6" dur="3.6s" repeatCount="indefinite"></animateTransform>'
+        '<path d="M0 -5 Q0.8 -0.8 5 0 Q0.8 0.8 0 5 Q-0.8 0.8 -5 0 Q-0.8 -0.8 0 -5 Z" fill="#60A5FA" fill-opacity="0.75"></path></g></g>'
+    )
+
+    return (
+        f'<g transform="translate({_fmt1(start_x)} {_fmt1(y_top)}) scale({_fmt(sc)})">'
+        + "".join(main_chars)
+        + "</g>"
+        + f'<g transform="translate({_fmt1(start_x)} {_fmt1(refl_y)}) scale({_fmt(sc)} {_fmt(-0.34 * sc)})" opacity="0.10">'
+        + "".join(refl_chars)
+        + "</g>"
+        + sparkles
+    )
+
+
+def build_runway_ground() -> str:
+    """Clean horizontal runway ground line (`y=272`) + 16 emerald dashed track markers (`y=281`)."""
+    dashes = "".join(
+        f'<line x1="{54 + i * 70}" y1="281" x2="{86 + i * 70}" y2="281" '
+        'stroke="#0DA77D" stroke-opacity="0.26" stroke-width="2" stroke-linecap="round"></line>'
+        for i in range(16)
+    )
+    return (
+        '<line x1="36" y1="272" x2="1164" y2="272" stroke="currentColor" '
+        'stroke-opacity="0.20" stroke-width="2" stroke-linecap="round"></line>'
+        + dashes
+    )
+
+
+def _pop_in_group(inner: str, t0: float, t1: float, dy: float = 14.0, dur: str = RUNWAY_DUR) -> str:
+    t_mid = round(t0 + (t1 - t0) * 0.72, 4)
+    return (
+        '<g opacity="0">'
+        f'<animate attributeName="opacity" values="0;0;1;1;0;0" '
+        f'keyTimes="0;{t0:.4f};{t_mid:.4f};0.925;0.975;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        '<g>'
+        f'<animateTransform attributeName="transform" type="translate" '
+        f'values="0 {_fmt1(dy)};0 {_fmt1(dy)};0 -2;0 0;0 0;0 6;0 {_fmt1(dy)}" '
+        f'keyTimes="0;{t0:.4f};{t_mid:.4f};{t1:.4f};0.925;0.975;1" calcMode="spline" '
+        'keySplines="0.45 0 0.55 1;0.16 1 0.3 1;0.45 0 0.55 1;0.45 0 0.55 1;0.55 0 0.85 0.45;0.45 0 0.55 1" '
+        f'dur="{dur}" repeatCount="indefinite"></animateTransform>'
+        f"{inner}</g></g>"
+    )
+
+
+def _pulsing_chevrons(x0: float, y0: float, count: int = 3, step: float = 18.0, color: str = "#0DA77D", dur: str = "1.2s") -> str:
+    items = []
+    for i in range(count):
+        cx = x0 + i * step
+        begin = f"{i * 0.18:.2f}s"
+        items.append(
+            f'<path d="M{_fmt1(cx)} {_fmt1(y0 - 9)} L{_fmt1(cx + 9)} {_fmt1(y0)} L{_fmt1(cx)} {_fmt1(y0 + 9)}" '
+            f'fill="none" stroke="{color}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.25">'
+            f'<animate attributeName="opacity" values="0.22;1;0.22" dur="{dur}" begin="{begin}" repeatCount="indefinite"></animate></path>'
+        )
+    return "".join(items)
+
+
+def _wrap_runway_svg(inner: str, aria_label: str) -> str:
+    return (
+        '<section style="padding: 0px 12px; margin: 0px 0px 22px;">'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" '
+        'preserveAspectRatio="xMidYMid meet" data-v2="hero-svg" data-v2-transparent="1" '
+        f'role="img" aria-label="{html.escape(aria_label)}" '
+        'style="display: block; width: 100%; height: auto; max-width: 677px; margin: 0px auto; '
+        'background: transparent; color: rgb(24, 34, 52);">'
+        f"{inner}</svg></section>"
+    )
+
+
+def _default_spotlight_center_stage(dur: str = RUNWAY_DUR) -> str:
+    """Default Mode-1 center animated mechanism: isometric 3D stage + moving optical camera scanning emerald core."""
+    return (
+        # Isometric floor deck
+        '<polygon points="430,218 584,162 738,218 584,264" fill="currentColor" fill-opacity="0.06" '
+        'stroke="currentColor" stroke-opacity="0.26" stroke-width="1.5"></polygon>'
+        '<line x1="482" y1="199" x2="636" y2="245" stroke="currentColor" stroke-opacity="0.14" stroke-width="1.1"></line>'
+        '<line x1="533" y1="180" x2="687" y2="226" stroke="currentColor" stroke-opacity="0.14" stroke-width="1.1"></line>'
+        '<line x1="482" y1="234" x2="636" y2="181" stroke="currentColor" stroke-opacity="0.14" stroke-width="1.1"></line>'
+        '<line x1="533" y1="249" x2="687" y2="199" stroke="currentColor" stroke-opacity="0.14" stroke-width="1.1"></line>'
+        # Central layered emerald prism / core subject
+        '<polygon points="584,132 624,154 584,176 544,154" fill="#0DA77D" fill-opacity="0.22" stroke="#0DA77D" stroke-width="2"></polygon>'
+        '<polygon points="544,154 584,176 584,218 544,196" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5"></polygon>'
+        '<polygon points="624,154 584,176 584,218 624,196" fill="#0DA77D" fill-opacity="0.30" stroke="#0DA77D" stroke-width="1.6"></polygon>'
+        '<circle cx="584" cy="154" r="7" fill="#0DA77D">'
+        '<animate attributeName="r" values="6;9;6" dur="2.0s" repeatCount="indefinite"></animate></circle>'
+        # Orbiting / gliding 3D viewfinder camera moving into framing position
+        '<g>'
+        f'<animateTransform attributeName="transform" type="translate" '
+        f'values="452 122;452 122;504 156;504 156;452 122" keyTimes="0;0.34;0.54;0.92;1" calcMode="spline" '
+        'keySplines="0.45 0 0.55 1;0.23 1 0.32 1;0.45 0 0.55 1;0.45 0 0.55 1" '
+        f'dur="{dur}" repeatCount="indefinite"></animateTransform>'
+        '<rect x="0" y="0" width="44" height="30" rx="5" fill="currentColor" fill-opacity="0.88"></rect>'
+        '<rect x="6" y="6" width="26" height="16" rx="2" fill="#0DA77D"></rect>'
+        '<polygon points="44,8 58,2 58,28 44,22" fill="#0DA77D"></polygon>'
+        '<circle cx="37" cy="6" r="2.2" fill="#F59E0B"></circle>'
+        "</g>"
+    )
+
+
+def build_runway_spotlight_hero(
+    tool_name: str,
+    concept_tags: list[str] | None = None,
+    right_concept: str = "VERIFIED · OK",
+    center_stage_svg: str | None = None,
+    led_left: str | None = None,
+    led_right: str | None = None,
+    runner_svg: str | None = None,
+    dur: str = RUNWAY_DUR,
+    use_local_profile: bool = True,
+    aria_label: str = "",
+) -> str:
+    """
+    Mode 1 Runway Hero (Pass-By Spotlight):
+    Top persistent wave-lit brand marquee; bottom articulated runner jogs left->right
+    popping up [Tool/Concept Wordmark + Pills] -> [Animated Center Stage] -> [Right Result Monitor].
+    """
+    l_txt, r_txt, r_rig, _ = _resolve_brand_and_rigs(led_left, led_right, runner_svg, None, use_local_profile)
+    tags = concept_tags or ["工作流实测", "夜间反白"]
+
+    # Station 1 (Left x=62..376): Big pure-vector Tool/Concept Wordmark + up to 2 crisp concept pills
+    word_svg, _, word_h = vector_text_group(
+        tool_name, x=66, y=126, font_size=40.0, fill="currentColor",
+        max_width=308, align="left", shadow_fill="#0DA77D", shadow_dx=3.0, shadow_dy=3.0, shadow_opacity=0.22,
+    )
+    pill_parts: list[str] = []
+    px = 66.0
+    py = 196.0
+    for idx, tag in enumerate(tags[:2]):
+        is_em = idx == 0
+        psvg, pw = vector_pill_badge(
+            tag, x=px, y=py, height=34.0, font_size=16.0,
+            bg_fill="#0DA77D" if is_em else "currentColor",
+            bg_opacity=0.15 if is_em else 0.07,
+            border_stroke="#0DA77D" if is_em else "currentColor",
+            text_fill="#0DA77D" if is_em else "currentColor",
+            pad_x=13.0, max_width=164.0,
+        )
+        pill_parts.append(psvg)
+        px += pw + 10.0
+    station1 = _pop_in_group(
+        '<rect x="66" y="114" width="44" height="4" rx="2" fill="#0DA77D"></rect>'
+        + word_svg + "".join(pill_parts),
+        0.09, 0.19, dy=14, dur=dur,
+    )
+
+    # Station 2 (Center x=414..756): Animated Mechanism Stage
+    stage2_inner = center_stage_svg if center_stage_svg is not None else _default_spotlight_center_stage(dur)
+    station2 = _pop_in_group(stage2_inner, 0.27, 0.36, dy=12, dur=dur)
+
+    # Station 3 (Right x=796..1136): Warm-accent / Emerald Verified Result Monitor
+    rc_svg, _, _ = vector_text_group(
+        right_concept, x=966, y=198, font_size=18.5, fill="currentColor", max_width=278, align="center"
+    )
+    station3_inner = (
+        '<rect x="796" y="112" width="340" height="148" rx="12" fill="currentColor" fill-opacity="0.05" '
+        'stroke="currentColor" stroke-opacity="0.34" stroke-width="1.8"></rect>'
+        '<line x1="796" y1="142" x2="1136" y2="142" stroke="currentColor" stroke-opacity="0.18" stroke-width="1.3"></line>'
+        '<circle cx="816" cy="127" r="4" fill="#EF4444" fill-opacity="0.78"></circle>'
+        '<circle cx="831" cy="127" r="4" fill="#F59E0B" fill-opacity="0.82"></circle>'
+        '<circle cx="846" cy="127" r="4" fill="#0DA77D"></circle>'
+        # Viewfinder corner brackets inside screen
+        '<path d="M818 166 V154 H832 M1114 166 V154 H1100 M818 232 V244 H832 M1114 232 V244 H1100" '
+        'fill="none" stroke="#0DA77D" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"></path>'
+        # Glowing emerald check emblem + result label
+        '<circle cx="966" cy="174" r="18" fill="#0DA77D" fill-opacity="0.16" stroke="#0DA77D" stroke-width="1.8"></circle>'
+        '<circle cx="966" cy="174" r="12" fill="#0DA77D"></circle>'
+        '<path d="M960.5 174 L964.5 178 L972.5 170" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>'
+        + rc_svg
+    )
+    station3 = _pop_in_group(station3_inner, 0.56, 0.65, dy=12, dur=dur)
+
+    # Articulated Runner Layer jogging across full runway (y=272)
+    runner_layer = (
+        '<g transform="translate(56 272)">'
+        f'<animateTransform attributeName="transform" type="translate" '
+        f'values="56 272;1248 272;-64 272;56 272" keyTimes="0;0.90;0.901;1" dur="{dur}" repeatCount="indefinite"></animateTransform>'
+        f'<g transform="scale(0.90)">{r_rig}</g></g>'
+    )
+
+    body = (
+        build_top_brand_marquee(l_txt, r_txt, dur=dur)
+        + build_runway_ground()
+        + station1
+        + station2
+        + station3
+        + runner_layer
+    )
+    lbl = aria_label or f"{l_txt} {r_txt} · {tool_name} 跑道动态片头"
+    return _wrap_runway_svg(body, lbl)
+
+
+def build_runway_switch_enter_hero(
+    headline: str,
+    old_badge: str,
+    old_desc: str,
+    new_badge: str,
+    new_desc: str,
+    screen_title: str = "规则已生效",
+    led_left: str | None = None,
+    led_right: str | None = None,
+    runner_svg: str | None = None,
+    standing_svg: str | None = None,
+    dur: str = RUNWAY_DUR,
+    use_local_profile: bool = True,
+    aria_label: str = "",
+) -> str:
+    """
+    Mode 2 Runway Hero (Run-In Screen Entry + Live Old->New Concept Switch):
+    Runner follows `>>>` chevrons, leaps into the right-side Workbench Laptop (switching
+    to standing pose beside an emerald check card), while left headline + comparison bar
+    flips dynamically from `[old_badge] -> old_desc` to `[new_badge] -> new_desc`.
+    """
+    l_txt, r_txt, r_rig, s_rig = _resolve_brand_and_rigs(led_left, led_right, runner_svg, standing_svg, use_local_profile)
+
+    # Left Headline (x=64..700, y=118..182)
+    hl_svg, _, _ = vector_text_group(
+        headline, x=64, y=122, font_size=38.0, fill="currentColor",
+        max_width=620, align="left", shadow_fill="#0DA77D", shadow_dx=3.0, shadow_dy=3.0, shadow_opacity=0.20,
+    )
+    headline_group = _pop_in_group(
+        '<rect x="64" y="110" width="48" height="4" rx="2" fill="#0DA77D"></rect>' + hl_svg,
+        0.08, 0.18, dy=14, dur=dur,
+    )
+
+    # Dynamic Comparison Bar (y=198..244): State 1 (0.22..0.57) -> State 2 (0.58..0.96)
+    old_p_svg, old_pw = vector_pill_badge(
+        old_badge, x=64, y=198, height=40.0, font_size=18.0,
+        bg_fill="#EF4444", bg_opacity=0.92, border_stroke="", text_fill="#FFFFFF",
+        pad_x=14.0, max_width=220.0, rx=7.0,
+    )
+    old_arrow_x = 64 + old_pw + 12
+    old_desc_x = old_arrow_x + 36
+    old_d_svg, _, _ = vector_text_group(
+        old_desc, x=old_desc_x, y=202, font_size=21.0, fill="currentColor", max_width=max(120.0, 710 - old_desc_x)
+    )
+    state_old = (
+        '<g opacity="0">'
+        f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.22;0.27;0.565;0.58;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        + old_p_svg
+        + f'<g><animateTransform attributeName="transform" type="translate" values="0 0;5 0;0 0" dur="0.8s" repeatCount="indefinite"></animateTransform>'
+        f'<path d="M{_fmt1(old_arrow_x)} 218 H{_fmt1(old_arrow_x + 22)} M{_fmt1(old_arrow_x + 15)} 211 L{_fmt1(old_arrow_x + 23)} 218 L{_fmt1(old_arrow_x + 15)} 225" '
+        'fill="none" stroke="#EF4444" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"></path></g>'
+        + old_d_svg
+        + "</g>"
+    )
+
+    new_p_svg, new_pw = vector_pill_badge(
+        new_badge, x=64, y=198, height=40.0, font_size=18.0,
+        bg_fill="#0DA77D", bg_opacity=0.95, border_stroke="", text_fill="#FFFFFF",
+        pad_x=14.0, max_width=240.0, rx=7.0,
+    )
+    new_arrow_x = 64 + new_pw + 12
+    new_desc_x = new_arrow_x + 36
+    new_d_svg, _, _ = vector_text_group(
+        new_desc, x=new_desc_x, y=202, font_size=21.0, fill="#0DA77D", max_width=max(120.0, 710 - new_desc_x)
+    )
+    state_new = (
+        '<g opacity="0">'
+        f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.57;0.60;0.925;0.975;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        + new_p_svg
+        + f'<g><animateTransform attributeName="transform" type="translate" values="0 0;6 0;0 0" dur="0.8s" repeatCount="indefinite"></animateTransform>'
+        f'<path d="M{_fmt1(new_arrow_x)} 218 H{_fmt1(new_arrow_x + 22)} M{_fmt1(new_arrow_x + 15)} 211 L{_fmt1(new_arrow_x + 23)} 218 L{_fmt1(new_arrow_x + 15)} 225" '
+        'fill="none" stroke="#0DA77D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"></path></g>'
+        + new_d_svg
+        + "</g>"
+    )
+
+    # Early guide chevrons pointing runner toward right laptop (visible 0..0.28)
+    guide_chevrons = (
+        '<g opacity="1">'
+        f'<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.24;0.30;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        + _pulsing_chevrons(642, 168, count=3, step=20.0, color="#0DA77D", dur="0.95s")
+        + "</g>"
+    )
+
+    # Right Smart Workbench / Laptop (`x=760..1142, y=106..272`)
+    scr_title_svg, _, _ = vector_text_group(
+        screen_title, x=1016, y=184, font_size=17.0, fill="#0F172A", max_width=148, align="center"
+    )
+    laptop_frame = (
+        # Outer dark laptop lid + metallic base
+        '<rect x="774" y="106" width="356" height="152" rx="12" fill="#182438" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.8"></rect>'
+        '<rect x="752" y="256" width="400" height="14" rx="5" fill="#64748B" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.2"></rect>'
+        '<circle cx="952" cy="263" r="2.8" fill="#0DA77D"></circle>'
+        # Inner idle dark screen + 3 loading dots (`0..0.48`)
+        '<rect x="786" y="118" width="332" height="128" rx="6" fill="#0F1B2E"></rect>'
+        '<g opacity="1">'
+        f'<animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.45;0.49;0.95;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        '<circle cx="932" cy="182" r="5" fill="#34D399"><animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" begin="0s" repeatCount="indefinite"></animate></circle>'
+        '<circle cx="952" cy="182" r="5" fill="#34D399"><animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" begin="0.22s" repeatCount="indefinite"></animate></circle>'
+        '<circle cx="972" cy="182" r="5" fill="#34D399"><animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" begin="0.44s" repeatCount="indefinite"></animate></circle>'
+        "</g>"
+        # Activated bright workspace inside laptop (`0.46..0.96`)
+        '<g opacity="0">'
+        f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.45;0.50;0.935;0.975;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        '<rect x="786" y="118" width="332" height="128" rx="6" fill="#EBF7F3"></rect>'
+        '<path d="M786 226 Q858 206 942 220 T1118 214 L1118 246 L786 246 Z" fill="#C6EDE0"></path>'
+        '<circle cx="814" cy="140" r="9" fill="#FBBF24" fill-opacity="0.88"></circle>'
+        # Floating green-check UI recommendation card on right side of screen
+        '<rect x="926" y="132" width="178" height="96" rx="8" fill="#FFFFFF" stroke="#0DA77D" stroke-opacity="0.45" stroke-width="1.5"></rect>'
+        '<circle cx="1016" cy="160" r="14" fill="#0DA77D"></circle>'
+        '<path d="M1010 160 L1014.5 164.5 L1022.5 156" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>'
+        + scr_title_svg
+        + '<rect x="944" y="212" width="142" height="5" rx="2.5" fill="#E2E8F0"></rect>'
+        '<rect x="944" y="212" width="108" height="5" rx="2.5" fill="#0DA77D"></rect>'
+        "</g>"
+        # Standing character inside laptop screen (`0.55..0.96`)
+        '<g opacity="0">'
+        f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.545;0.555;0.935;0.975;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        f'<g transform="translate(854 240) scale(0.60)">{s_rig}</g></g>'
+    )
+
+    # Running & Leaping Character entering the laptop (`0..0.555`)
+    leaping_runner = (
+        '<g opacity="1">'
+        f'<animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.548;0.555;0.975;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        '<g transform="translate(56 272)">'
+        f'<animateTransform attributeName="transform" type="translate" '
+        f'values="56 272;724 272;768 242;812 224;854 240;854 240;56 272;56 272" '
+        f'keyTimes="0;0.435;0.475;0.515;0.552;0.88;0.89;1" dur="{dur}" repeatCount="indefinite"></animateTransform>'
+        '<g>'
+        f'<animateTransform attributeName="transform" type="scale" '
+        f'values="0.88;0.88;0.76;0.66;0.60;0.60;0.88;0.88" '
+        f'keyTimes="0;0.435;0.475;0.515;0.552;0.88;0.89;1" dur="{dur}" repeatCount="indefinite"></animateTransform>'
+        f"{r_rig}</g></g></g>"
+    )
+
+    body = (
+        build_top_brand_marquee(l_txt, r_txt, dur=dur)
+        + build_runway_ground()
+        + headline_group
+        + state_old
+        + state_new
+        + guide_chevrons
+        + laptop_frame
+        + leaping_runner
+    )
+    lbl = aria_label or f"{l_txt} {r_txt} · {headline} 跃入工作台与概念切换片头"
+    return _wrap_runway_svg(body, lbl)
+
+
+def build_runway_pipeline_hero(
+    left_tag: str = "Markdown 原稿",
+    center_tool_tag: str = "CoreText · SMIL",
+    right_tag: str = "夜间反色直推",
+    led_left: str | None = None,
+    led_right: str | None = None,
+    runner_svg: str | None = None,
+    dur: str = RUNWAY_DUR,
+    use_local_profile: bool = True,
+    aria_label: str = "",
+) -> str:
+    """
+    Mode 3 Runway Hero (3-Stage Pipeline Relay Run):
+    Left typing `>_` code terminal `>>>` Center self-drawing 3D wireframe mesh + Tool Badge
+    `>>>` Right animated landscape output player with gliding sailboat & emerald progress bar,
+    escorted across the lower runway by the articulated running mascot.
+    """
+    l_txt, r_txt, r_rig, _ = _resolve_brand_and_rigs(led_left, led_right, runner_svg, None, use_local_profile)
+
+    # Station 1: Left Code Terminal (`x=64..344, y=108..258`)
+    lt_svg, lt_w = vector_pill_badge(
+        left_tag, x=64, y=224, height=28.0, font_size=14.0,
+        bg_fill="currentColor", bg_opacity=0.07, border_stroke="currentColor",
+        text_fill="currentColor", pad_x=10.0, max_width=280.0, rx=6.0,
+    )
+    code_lines = [
+        (146, 152, "#34D399", 0.03, 0.11),
+        (160, 206, "#93C5FD", 0.07, 0.15),
+        (174, 178, "#FBBF24", 0.11, 0.19),
+        (188, 224, "#93C5FD", 0.15, 0.23),
+        (202, 134, "#34D399", 0.19, 0.26),
+    ]
+    typing_bars = "".join(
+        f'<rect x="106" y="{ly}" width="0" height="6" rx="3" fill="{col}">'
+        f'<animate attributeName="width" values="0;0;{lw};{lw};0" '
+        f'keyTimes="0;{ts:.3f};{te:.3f};0.94;1" dur="{dur}" repeatCount="indefinite"></animate></rect>'
+        for ly, lw, col, ts, te in code_lines
+    )
+    station1 = (
+        '<rect x="64" y="108" width="280" height="110" rx="10" fill="#132238" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.6"></rect>'
+        '<rect x="64" y="108" width="280" height="24" rx="10" fill="#233758"></rect>'
+        '<rect x="64" y="122" width="280" height="10" fill="#233758"></rect>'
+        '<circle cx="82" cy="120" r="3.8" fill="#FF846A"></circle>'
+        '<circle cx="96" cy="120" r="3.8" fill="#FFD16C"></circle>'
+        '<circle cx="110" cy="120" r="3.8" fill="#52DBBF"></circle>'
+        '<path d="M80 144 L89 149 L80 154" fill="none" stroke="#52DBBF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>'
+        '<rect x="92" y="152" width="8" height="2.4" fill="#FFFFFF">'
+        '<animate attributeName="opacity" values="1;0;1" dur="0.8s" repeatCount="indefinite"></animate></rect>'
+        + typing_bars
+        + f'<g transform="translate({_fmt1((280 - lt_w) / 2.0)} 0)">{lt_svg}</g>'
+    )
+
+    # Connector 1 (`x=364..420`)
+    conn1 = _pulsing_chevrons(368, 164, count=3, step=18.0, color="#0DA77D", dur="1.5s")
+
+    # Station 2: Center Self-Drawing Wireframe Terrain + Featured Tool Name Badge (`x=444..756, y=104..258`)
+    mesh_lines = [
+        ("462,202 512,174 556,142 606,166 654,122 700,164 738,196", "#0DA77D", 2.2),
+        ("462,202 522,190 584,174 646,164 738,196", "#60A5FA", 1.8),
+        ("512,174 522,190 556,142 584,174 606,166 646,164 654,122 700,164", "#60A5FA", 1.5),
+        ("484,210 556,142 624,206 654,122 718,208", "#0DA77D", 1.4),
+        ("462,202 738,196", "currentColor", 1.4),
+    ]
+    wireframe_svg = "".join(
+        f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="{sw}" stroke-linejoin="round" '
+        'stroke-dasharray="420" stroke-dashoffset="420">'
+        f'<animate attributeName="stroke-dashoffset" values="420;420;0;0;420" '
+        f'keyTimes="0;0.16;0.48;0.94;1" dur="{dur}" repeatCount="indefinite"></animate></polyline>'
+        for pts, col, sw in mesh_lines
+    )
+    vertices = "".join(
+        f'<rect x="{vx - 4}" y="{vy - 4}" width="8" height="8" rx="1.5" fill="#0DA77D">'
+        f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.41;0.47;0.93;0.97;1" dur="{dur}" repeatCount="indefinite"></animate></rect>'
+        for vx, vy in ((556, 142), (654, 122), (606, 166), (512, 174))
+    )
+    ct_svg, ct_w = vector_pill_badge(
+        center_tool_tag, x=444, y=224, height=30.0, font_size=15.0,
+        bg_fill="#0DA77D", bg_opacity=0.16, border_stroke="#0DA77D",
+        text_fill="#0DA77D", pad_x=13.0, max_width=310.0, rx=7.0,
+    )
+    station2 = (
+        wireframe_svg
+        + vertices
+        + f'<g transform="translate({_fmt1((312 - ct_w) / 2.0)} 0)">{ct_svg}</g>'
+    )
+
+    # Connector 2 (`x=778..834`)
+    conn2 = _pulsing_chevrons(780, 164, count=3, step=18.0, color="#0DA77D", dur="1.5s")
+
+    # Station 3: Right Animated Landscape Output Player (`x=856..1136, y=108..258`)
+    rt_svg, rt_w = vector_pill_badge(
+        right_tag, x=856, y=224, height=28.0, font_size=14.0,
+        bg_fill="currentColor", bg_opacity=0.07, border_stroke="currentColor",
+        text_fill="currentColor", pad_x=10.0, max_width=280.0, rx=6.0,
+    )
+    station3 = (
+        '<rect x="856" y="108" width="280" height="110" rx="10" fill="#132238" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.6"></rect>'
+        '<rect x="864" y="116" width="264" height="78" rx="4" fill="#FFF3D6"></rect>'
+        # Landscape fades in at 0.45..0.52 with gliding sailboat
+        '<g opacity="0">'
+        f'<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.45;0.51;0.94;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        '<circle cx="1078" cy="136" r="11" fill="#F58B62"></circle>'
+        '<polygon points="864,180 924,142 986,180" fill="#80CABE"></polygon>'
+        '<polygon points="944,180 1018,132 1094,180" fill="#0DA77D"></polygon>'
+        '<polygon points="1034,180 1086,150 1128,180" fill="#105578"></polygon>'
+        '<rect x="864" y="176" width="264" height="18" fill="#B4E5EE"></rect>'
+        # Gliding sailboat
+        '<g>'
+        f'<animateTransform attributeName="transform" type="translate" values="0 0;0 0;72 0;72 0" '
+        f'keyTimes="0;0.48;0.94;1" dur="{dur}" repeatCount="indefinite"></animateTransform>'
+        '<polygon points="942,179 972,179 966,185 948,185" fill="#132238"></polygon>'
+        '<polygon points="956,161 956,177 944,177" fill="#FFFFFF"></polygon>'
+        '<polygon points="958,165 958,177 967,177" fill="#E2E8F0"></polygon>'
+        "</g></g>"
+        # Bottom player bar & advancing emerald scrubber
+        '<polygon points="872,201 872,211 881,206" fill="#FFFFFF"></polygon>'
+        '<rect x="892" y="204" width="226" height="4" rx="2" fill="#475569"></rect>'
+        '<rect x="892" y="204" width="4" height="4" rx="2" fill="#52DBBF">'
+        f'<animate attributeName="width" values="4;4;226;226;4" keyTimes="0;0.46;0.92;0.97;1" dur="{dur}" repeatCount="indefinite"></animate></rect>'
+        + f'<g transform="translate({_fmt1((280 - rt_w) / 2.0)} 0)">{rt_svg}</g>'
+    )
+
+    # Articulated Runner escorting the 3-stage pipeline along y=272
+    runner_layer = (
+        '<g transform="translate(56 272)">'
+        f'<animateTransform attributeName="transform" type="translate" '
+        f'values="56 272;1248 272;-64 272;56 272" keyTimes="0;0.90;0.901;1" dur="{dur}" repeatCount="indefinite"></animateTransform>'
+        f'<g transform="scale(0.90)">{r_rig}</g></g>'
+    )
+
+    body = (
+        build_top_brand_marquee(l_txt, r_txt, dur=dur)
+        + build_runway_ground()
+        + station1
+        + conn1
+        + station2
+        + conn2
+        + station3
+        + runner_layer
+    )
+    lbl = aria_label or f"{l_txt} {r_txt} · {center_tool_tag} 三站流水线跟跑片头"
+    return _wrap_runway_svg(body, lbl)
+
+
+# ---------------------------------------------------------------------------
+# v2.1 Legacy Horizontal Two-Act 1246x220 Engine (Backward Compatible)
 # ---------------------------------------------------------------------------
 
 def build_act1_led_banner(
@@ -232,10 +1077,6 @@ def build_act1_led_banner(
     )
 
 
-# ---------------------------------------------------------------------------
-# Reusable Act-2 Choreography Primitives (0.316..0.914 window of 7.2s)
-# ---------------------------------------------------------------------------
-
 def wrap_act2_window(inner: str, dur: str = MASTER_DUR) -> str:
     return (
         '<g opacity="0">'
@@ -292,14 +1133,8 @@ def draw_stroke_path(
     )
 
 
-# ---------------------------------------------------------------------------
-# 5 Distinct Non-Staircase Act-2 Reference Story Scenes (`一文一景`)
-# ---------------------------------------------------------------------------
-
 def scene_editorial_scan_wave(dur: str = MASTER_DUR) -> str:
-    """Archetype 1 (Writing / Typesetting / Review): Optical emerald scan cursor aligns rough copy into clean baselines above a flowing wave."""
     parts: list[str] = []
-    # Faint paper stage frame
     paper = (
         '<rect x="245" y="26" width="905" height="162" rx="12" fill="currentColor" fill-opacity="0.04" '
         'stroke="currentColor" stroke-opacity="0.16" stroke-width="1.4"></rect>'
@@ -308,28 +1143,16 @@ def scene_editorial_scan_wave(dur: str = MASTER_DUR) -> str:
         '<circle cx="304" cy="48" r="4" fill="#0DA77D"></circle>'
     )
     parts.append(rise_group(paper, 0.32, 0.38, dy=12, dur=dur))
-
-    # Three rows of rough misaligned gray strokes snapping into aligned editorial lines as the emerald cursor sweeps across
-    row_specs = [
-        (78, 285, 640, 0.38, 0.48),
-        (106, 285, 790, 0.46, 0.57),
-        (134, 285, 560, 0.55, 0.65),
-    ]
-    for ry, x0, x1, ts, te in row_specs:
-        # Rough faint guide
+    for ry, x0, x1, ts, te in ((78, 285, 640, 0.38, 0.48), (106, 285, 790, 0.46, 0.57), (134, 285, 560, 0.55, 0.65)):
         parts.append(
             f'<line x1="{x0}" y1="{ry}" x2="{x1+90}" y2="{ry}" stroke="currentColor" '
             'stroke-opacity="0.12" stroke-width="4" stroke-dasharray="18 10" stroke-linecap="round"></line>'
         )
-        # Clean aligned ink baseline drawn by scan pass
         parts.append(draw_stroke_path(f"M{x0} {ry} H{x1}", "currentColor", 4.6, x1 - x0, ts, te, dur=dur, opacity=0.78))
-        # Emerald highlight accent pill at end of row
         parts.append(fade_group(
             f'<rect x="{x1 + 16}" y="{ry - 7}" width="72" height="14" rx="4" fill="#0DA77D" fill-opacity="0.18" stroke="#0DA77D" stroke-width="1.2"></rect>',
             te - 0.01, te + 0.03, dur=dur,
         ))
-
-    # Sweeping vertical emerald optical scanner beam + glowing dot
     parts.append(
         '<g opacity="0">'
         f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.37;0.40;0.66;0.70;1" dur="{dur}" repeatCount="indefinite"></animate>'
@@ -338,44 +1161,27 @@ def scene_editorial_scan_wave(dur: str = MASTER_DUR) -> str:
         'keySplines="0.45 0 0.55 1;0.42 0 0.58 1;0.45 0 0.55 1" '
         f'dur="{dur}" repeatCount="indefinite"></animateTransform>'
         '<line x1="0" y1="62" x2="0" y2="152" stroke="#0DA77D" stroke-width="2.2" stroke-opacity="0.75"></line>'
-        '<circle cx="0" cy="106" r="5" fill="#0DA77D"></circle>'
-        "</g></g>"
+        '<circle cx="0" cy="106" r="5" fill="#0DA77D"></circle></g></g>'
     )
-
-    # Bottom oscillating emerald editorial wave baseline
     wave_d = "M285 166 Q345 156 405 166 T525 166 T645 166 T765 166 T885 166 T1005 166 T1110 166"
     parts.append(
-        '<g>'
-        '<animateTransform attributeName="transform" type="translate" values="-4 0;4 0;-4 0" '
-        'dur="2.8s" repeatCount="indefinite"></animateTransform>'
-        + draw_stroke_path(wave_d, "#0DA77D", 2.6, 860, 0.56, 0.69, dur=dur, opacity=0.9)
-        + "</g>"
+        '<g><animateTransform attributeName="transform" type="translate" values="-4 0;4 0;-4 0" dur="2.8s" repeatCount="indefinite"></animateTransform>'
+        + draw_stroke_path(wave_d, "#0DA77D", 2.6, 860, 0.56, 0.69, dur=dur, opacity=0.9) + "</g>"
     )
     return wrap_act2_window("".join(parts), dur=dur)
 
 
 def scene_chaos_to_bento(dur: str = MASTER_DUR) -> str:
-    """Archetype 2 (SOP / Workflow / PKM): Chaotic tilted notes pass through an emerald gate and snap into a clean 3-slot bento tray."""
     parts: list[str] = []
-
-    # Left: 3 messy tilted sticky notes floating chaotically
-    chaotic_notes = [
-        (268, 56, -11, 0.33),
-        (338, 108, 9, 0.35),
-        (274, 134, -7, 0.37),
-    ]
-    for nx, ny, ang, t0 in chaotic_notes:
+    for nx, ny, ang, t0 in ((268, 56, -11, 0.33), (338, 108, 9, 0.35), (274, 134, -7, 0.37)):
         note = (
             f'<g transform="rotate({ang} {nx+42} {ny+22})">'
             f'<rect x="{nx}" y="{ny}" width="84" height="44" rx="6" fill="currentColor" fill-opacity="0.06" '
             'stroke="currentColor" stroke-opacity="0.32" stroke-width="1.3"></rect>'
             f'<line x1="{nx+12}" y1="{ny+15}" x2="{nx+58}" y2="{ny+15}" stroke="currentColor" stroke-opacity="0.45" stroke-width="2.2" stroke-linecap="round"></line>'
-            f'<line x1="{nx+12}" y1="{ny+27}" x2="{nx+44}" y2="{ny+27}" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"></line>'
-            "</g>"
+            f'<line x1="{nx+12}" y1="{ny+27}" x2="{nx+44}" y2="{ny+27}" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"></line></g>'
         )
         parts.append(rise_group(note, t0, t0 + 0.06, dy=14, dur=dur))
-
-    # Center: Emerald filter prism / sorting gate + flowing transfer pulses
     gate = (
         '<rect x="520" y="38" width="12" height="144" rx="6" fill="#0DA77D" fill-opacity="0.22" stroke="#0DA77D" stroke-width="1.8"></rect>'
         '<circle cx="526" cy="110" r="18" fill="#0DA77D" fill-opacity="0.14" stroke="#0DA77D" stroke-width="1.8"></circle>'
@@ -384,20 +1190,11 @@ def scene_chaos_to_bento(dur: str = MASTER_DUR) -> str:
     parts.append(rise_group(gate, 0.36, 0.43, dy=16, dur=dur))
     parts.append(draw_stroke_path("M426 110 H506", "#94A3B8", 2.0, 82, 0.42, 0.49, dur=dur, opacity=0.75))
     parts.append(draw_stroke_path("M546 110 H622", "#0DA77D", 2.4, 78, 0.47, 0.54, dur=dur, opacity=0.95))
-
-    # Right: Clean 3-slot modular bento tray locking in cleanly
-    tray = (
-        '<rect x="636" y="32" width="510" height="156" rx="12" fill="currentColor" fill-opacity="0.04" '
-        'stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"></rect>'
-    )
-    parts.append(rise_group(tray, 0.45, 0.52, dy=14, dur=dur))
-
-    bento_cards = [
-        (654, 48, 224, 124, True, 0.52),
-        (894, 48, 234, 56, False, 0.57),
-        (894, 116, 234, 56, False, 0.62),
-    ]
-    for bx, by, bw, bh, accent, t0 in bento_cards:
+    parts.append(rise_group(
+        '<rect x="636" y="32" width="510" height="156" rx="12" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"></rect>',
+        0.45, 0.52, dy=14, dur=dur,
+    ))
+    for bx, by, bw, bh, accent, t0 in ((654, 48, 224, 124, True, 0.52), (894, 48, 234, 56, False, 0.57), (894, 116, 234, 56, False, 0.62)):
         st = "#0DA77D" if accent else "currentColor"
         op = "0.14" if accent else "0.06"
         card = (
@@ -413,15 +1210,11 @@ def scene_chaos_to_bento(dur: str = MASTER_DUR) -> str:
                 'fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>'
             )
         parts.append(rise_group(card, t0, t0 + 0.06, dy=14, dur=dur))
-
     return wrap_act2_window("".join(parts), dur=dur)
 
 
 def scene_balance_tradeoff(dur: str = MASTER_DUR) -> str:
-    """Archetype 3 (Business ROI / Benchmark / Trade-off): Precision balance beam weighs heavy noise against a compact glowing emerald core."""
     parts: list[str] = []
-
-    # Subtle baseline & pedestal fulcrum centered at x=695, y=184
     base = (
         '<ellipse cx="695" cy="188" rx="185" ry="14" fill="#94A3B8" fill-opacity="0.14"></ellipse>'
         '<polygon points="665,186 725,186 706,112 684,112" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-opacity="0.38" stroke-width="1.5"></polygon>'
@@ -429,34 +1222,26 @@ def scene_balance_tradeoff(dur: str = MASTER_DUR) -> str:
         '<circle cx="695" cy="108" r="4" fill="#FFFFFF"></circle>'
     )
     parts.append(rise_group(base, 0.32, 0.39, dy=16, dur=dur))
-
-    # Tilting balance beam pivoting cleanly around (695, 108): starts tilted heavy left (-9deg), calibrates to +3deg -> 0deg balanced!
     beam_inner = (
         '<line x1="415" y1="108" x2="975" y2="108" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"></line>'
-        # Left heavy stack (bulky gray blocks = high noise/cost)
         '<line x1="455" y1="108" x2="455" y2="146" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.6"></line>'
         '<rect x="375" y="146" width="160" height="8" rx="4" fill="currentColor" fill-opacity="0.35"></rect>'
         '<rect x="392" y="122" width="126" height="22" rx="4" fill="#94A3B8" fill-opacity="0.38" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.2"></rect>'
         '<rect x="404" y="98" width="102" height="22" rx="4" fill="#94A3B8" fill-opacity="0.28" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.2"></rect>'
         '<rect x="418" y="76" width="74" height="20" rx="4" fill="#94A3B8" fill-opacity="0.20" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.2"></rect>'
-        # Right compact high-density emerald core
         '<line x1="935" y1="108" x2="935" y2="146" stroke="#0DA77D" stroke-width="1.8"></line>'
         '<rect x="855" y="146" width="160" height="8" rx="4" fill="#0DA77D"></rect>'
         '<polygon points="935,74 978,100 935,126 892,100" fill="#0DA77D" fill-opacity="0.24" stroke="#0DA77D" stroke-width="2.2"></polygon>'
         '<polygon points="935,88 958,100 935,112 912,100" fill="#0DA77D"></polygon>'
     )
     tilting_beam = (
-        '<g>'
-        '<animateTransform attributeName="transform" type="rotate" '
+        '<g><animateTransform attributeName="transform" type="rotate" '
         'values="-10 695 108;-10 695 108;4 695 108;-2 695 108;0 695 108;0 695 108" '
         'keyTimes="0;0.40;0.54;0.62;0.69;1" calcMode="spline" '
         'keySplines="0.45 0 0.55 1;0.23 1 0.32 1;0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1" '
-        f'dur="{dur}" repeatCount="indefinite"></animateTransform>'
-        f"{beam_inner}</g>"
+        f'dur="{dur}" repeatCount="indefinite"></animateTransform>{beam_inner}</g>'
     )
     parts.append(fade_group(tilting_beam, 0.36, 0.42, dur=dur))
-
-    # Top calibrated equilibrium indicator ticks
     eq_badge = (
         '<path d="M672 44 H718" stroke="#0DA77D" stroke-width="2.4" stroke-linecap="round"></path>'
         '<circle cx="695" cy="44" r="5" fill="#0DA77D"></circle>'
@@ -469,10 +1254,7 @@ def scene_balance_tradeoff(dur: str = MASTER_DUR) -> str:
 
 
 def scene_agent_relay_network(dur: str = MASTER_DUR) -> str:
-    """Archetype 4 (Multi-Agent / Enterprise AI): Input brief fans out to 3 specialist nodes along emerald circuit traces and converges to verified output."""
     parts: list[str] = []
-
-    # Input card on left (x=265, y=78)
     inp = (
         '<rect x="260" y="74" width="112" height="72" rx="10" fill="currentColor" fill-opacity="0.06" '
         'stroke="currentColor" stroke-opacity="0.35" stroke-width="1.5"></rect>'
@@ -481,19 +1263,9 @@ def scene_agent_relay_network(dur: str = MASTER_DUR) -> str:
         '<line x1="280" y1="128" x2="318" y2="128" stroke="#94A3B8" stroke-width="2.4" stroke-linecap="round"></line>'
     )
     parts.append(rise_group(inp, 0.32, 0.38, dy=14, dur=dur))
-
-    # Fan-out traces to 3 parallel agent nodes
-    traces_in = [
-        ("M374 110 C430 110 438 54 510 54", 0.38, 0.46),
-        ("M374 110 H510", 0.40, 0.48),
-        ("M374 110 C430 110 438 166 510 166", 0.42, 0.50),
-    ]
-    for d, ts, te in traces_in:
+    for d, ts, te in (("M374 110 C430 110 438 54 510 54", 0.38, 0.46), ("M374 110 H510", 0.40, 0.48), ("M374 110 C430 110 438 166 510 166", 0.42, 0.50)):
         parts.append(draw_stroke_path(d, "#0DA77D", 2.2, 180, ts, te, dur=dur, opacity=0.85))
-
-    # 3 specialist agent nodes (x=512..750)
-    node_ys = [(32, 0.44), (88, 0.48), (144, 0.52)]
-    for ny, t0 in node_ys:
+    for ny, t0 in ((32, 0.44), (88, 0.48), (144, 0.52)):
         node = (
             f'<rect x="512" y="{ny}" width="236" height="44" rx="8" fill="currentColor" fill-opacity="0.06" '
             'stroke="currentColor" stroke-opacity="0.28" stroke-width="1.4"></rect>'
@@ -502,20 +1274,10 @@ def scene_agent_relay_network(dur: str = MASTER_DUR) -> str:
             f'<line x1="554" y1="{ny+28}" x2="722" y2="{ny+28}" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"></line>'
         )
         parts.append(rise_group(node, t0, t0 + 0.06, dy=12, dur=dur))
-
-    # Fan-in traces to verified deliverable card on right
-    traces_out = [
-        ("M750 54 C826 54 834 110 910 110", 0.54, 0.62),
-        ("M750 110 H910", 0.56, 0.64),
-        ("M750 166 C826 166 834 110 910 110", 0.58, 0.66),
-    ]
-    for d, ts, te in traces_out:
+    for d, ts, te in (("M750 54 C826 54 834 110 910 110", 0.54, 0.62), ("M750 110 H910", 0.56, 0.64), ("M750 166 C826 166 834 110 910 110", 0.58, 0.66)):
         parts.append(draw_stroke_path(d, "#0DA77D", 2.2, 200, ts, te, dur=dur, opacity=0.85))
-
-    # Right: Verified deliverable card with glowing emerald check badge
     deliverable = (
-        '<rect x="914" y="54" width="224" height="112" rx="12" fill="#0DA77D" fill-opacity="0.12" '
-        'stroke="#0DA77D" stroke-width="2"></rect>'
+        '<rect x="914" y="54" width="224" height="112" rx="12" fill="#0DA77D" fill-opacity="0.12" stroke="#0DA77D" stroke-width="2"></rect>'
         '<circle cx="964" cy="110" r="22" fill="#0DA77D"></circle>'
         '<path d="M954 110 L961 117 L975 103" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path>'
         '<line x1="1002" y1="94" x2="1110" y2="94" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"></line>'
@@ -527,26 +1289,14 @@ def scene_agent_relay_network(dur: str = MASTER_DUR) -> str:
 
 
 def scene_lens_layer_peel(dur: str = MASTER_DUR) -> str:
-    """Archetype 5 (Teardown / Reverse-Engineering / Post-Mortem): An optical lens glides across a sealed block and peels open 3 translucent glass strata revealing the glowing core."""
     parts: list[str] = []
-
-    # Soft floor shadow
-    parts.append(fade_group(
-        '<ellipse cx="670" cy="186" rx="220" ry="16" fill="#94A3B8" fill-opacity="0.14"></ellipse>',
-        0.32, 0.38, dur=dur,
+    parts.append(fade_group('<ellipse cx="670" cy="186" rx="220" ry="16" fill="#94A3B8" fill-opacity="0.14"></ellipse>', 0.32, 0.38, dur=dur))
+    parts.append(rise_group(
+        '<polygon points="480,152 670,118 860,152 670,186" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.6"></polygon>',
+        0.33, 0.39, dy=14, dur=dur,
     ))
-
-    # Bottom stratum (stays anchored low)
-    l1 = (
-        '<polygon points="480,152 670,118 860,152 670,186" fill="currentColor" fill-opacity="0.08" '
-        'stroke="currentColor" stroke-opacity="0.35" stroke-width="1.6"></polygon>'
-    )
-    parts.append(rise_group(l1, 0.33, 0.39, dy=14, dur=dur))
-
-    # Middle glowing emerald core stratum (lifts cleanly upward when peeled!)
     l2_inner = (
-        '<polygon points="480,126 670,92 860,126 670,160" fill="#0DA77D" fill-opacity="0.16" '
-        'stroke="#0DA77D" stroke-width="2"></polygon>'
+        '<polygon points="480,126 670,92 860,126 670,160" fill="#0DA77D" fill-opacity="0.16" stroke="#0DA77D" stroke-width="2"></polygon>'
         '<circle cx="670" cy="126" r="14" fill="#0DA77D" fill-opacity="0.35" stroke="#0DA77D" stroke-width="1.8"></circle>'
         '<circle cx="670" cy="126" r="5" fill="#0DA77D"></circle>'
     )
@@ -556,30 +1306,17 @@ def scene_lens_layer_peel(dur: str = MASTER_DUR) -> str:
         'keySplines="0.45 0 0.55 1;0.23 1 0.32 1;0.45 0 0.55 1;0.45 0 0.55 1" '
         f'dur="{dur}" repeatCount="indefinite"></animateTransform>{l2_inner}</g>'
     )
-
-    # Top glass stratum (peels highest to reveal the glowing core underneath!)
-    l3_inner = (
-        '<polygon points="480,104 670,70 860,104 670,138" fill="currentColor" fill-opacity="0.06" '
-        'stroke="currentColor" stroke-opacity="0.55" stroke-width="1.8"></polygon>'
-    )
+    l3_inner = '<polygon points="480,104 670,70 860,104 670,138" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.8"></polygon>'
     parts.append(
         '<g><animateTransform attributeName="transform" type="translate" '
         'values="0 38;0 38;0 -34;0 -34;0 38" keyTimes="0;0.42;0.58;0.88;1" calcMode="spline" '
         'keySplines="0.45 0 0.55 1;0.23 1 0.32 1;0.45 0 0.55 1;0.45 0 0.55 1" '
         f'dur="{dur}" repeatCount="indefinite"></animateTransform>{l3_inner}</g>'
     )
-
-    # Vertical dashed dissection callout wires + right annotation pills
     parts.append(draw_stroke_path("M874 68 H960", "currentColor", 1.5, 90, 0.56, 0.63, dur=dur, opacity=0.45))
     parts.append(draw_stroke_path("M874 118 H960", "#0DA77D", 2.0, 90, 0.59, 0.66, dur=dur, opacity=0.90))
     parts.append(draw_stroke_path("M874 152 H960", "currentColor", 1.5, 90, 0.62, 0.69, dur=dur, opacity=0.45))
-
-    annots = [
-        (968, 57, False, 0.61),
-        (968, 107, True, 0.64),
-        (968, 141, False, 0.67),
-    ]
-    for ax, ay, is_em, t0 in annots:
+    for ax, ay, is_em, t0 in ((968, 57, False, 0.61), (968, 107, True, 0.64), (968, 141, False, 0.67)):
         st = "#0DA77D" if is_em else "currentColor"
         pill = (
             f'<rect x="{ax}" y="{ay}" width="152" height="22" rx="5" fill="{st}" fill-opacity="{"0.16" if is_em else "0.06"}" '
@@ -587,16 +1324,13 @@ def scene_lens_layer_peel(dur: str = MASTER_DUR) -> str:
             f'<line x1="{ax+14}" y1="{ay+11}" x2="{ax+118}" y2="{ay+11}" stroke="{st}" stroke-opacity="{"0.95" if is_em else "0.50"}" stroke-width="2.6" stroke-linecap="round"></line>'
         )
         parts.append(fade_group(pill, t0, t0 + 0.04, dur=dur))
-
-    # Optical magnifying ring gliding in on left to trigger the peel
     lens = (
         '<g><animateTransform attributeName="transform" type="translate" '
         'values="310 116;310 116;390 108;390 108" keyTimes="0;0.36;0.54;1" calcMode="spline" '
         'keySplines="0.45 0 0.55 1;0.23 1 0.32 1;0.45 0 0.55 1" '
         f'dur="{dur}" repeatCount="indefinite"></animateTransform>'
         '<circle cx="0" cy="0" r="34" fill="#0DA77D" fill-opacity="0.08" stroke="#0DA77D" stroke-width="2.8"></circle>'
-        '<line x1="24" y1="24" x2="46" y2="46" stroke="currentColor" stroke-width="5" stroke-linecap="round"></line>'
-        "</g>"
+        '<line x1="24" y1="24" x2="46" y2="46" stroke="currentColor" stroke-width="5" stroke-linecap="round"></line></g>'
     )
     parts.append(fade_group(lens, 0.34, 0.40, dur=dur))
     return wrap_act2_window("".join(parts), dur=dur)
@@ -620,7 +1354,7 @@ def build_two_act_hero(
     dur: str = MASTER_DUR,
     use_local_profile: bool = True,
 ) -> str:
-    """Assemble a complete 1246x220 Two-Act Pure-SVG opening hero."""
+    """Assemble a legacy v2.1 1246x220 Two-Act Pure-SVG opening hero."""
     prof = load_local_brand_profile() if use_local_profile else {}
     l_txt = prof.get("led_left", "EDITORIAL") if led_left is None else led_left
     r_txt = prof.get("led_right", "CRAFT V2") if led_right is None else led_right
@@ -650,72 +1384,73 @@ def build_two_act_hero(
 def _self_test() -> None:
     import editorial_v2_kit as kit
 
+    # Test all 3 v2.2 Runway Runner modes (open-source generic rig)
+    runway_cases = [
+        ("runway_spotlight", build_runway_spotlight_hero(
+            "Claude Code", ["纯矢量 SMIL", "夜间反白"], "一键直推草稿箱",
+            led_left="CRAFT", led_right="STUDIO V2.2", use_local_profile=False,
+        )),
+        ("runway_switch_enter", build_runway_switch_enter_hero(
+            "Workspace Minis", "裸挂账号", "权限失控风险", "数字工牌", "拟稿+真人单向门",
+            screen_title="护栏已生效", led_left="CRAFT", led_right="STUDIO V2.2", use_local_profile=False,
+        )),
+        ("runway_pipeline", build_runway_pipeline_hero(
+            "Markdown 原稿", "CoreText · SMIL", "草稿箱直推",
+            led_left="CRAFT", led_right="STUDIO V2.2", use_local_profile=False,
+        )),
+    ]
+    for name, hero in runway_cases:
+        assert "#111827" not in hero, f"Found #111827 in {name}"
+        assert "<text" not in hero.lower(), f"Found <text> tag in {name}"
+        body = kit.wrap_root_section([hero, kit.wrap_p("示例检验正文。")])
+        res = kit.lint_v2_article(body, privacy_tokens=[], privacy_price_regex=None)
+        print(f"Runway [{name}] PASSED: {len(hero.encode('utf-8')) / 1024:.1f} KB, anims={hero.count('<animate')}, lint={res}")
+
+    # Test legacy v2.1 5 scenes
     for name, fn in SCENE_BUILDERS.items():
-        hero = build_two_act_hero(
-            act2_svg=fn(MASTER_DUR),
-            led_left="CRAFT",
-            led_right="STUDIO",
-            use_local_profile=False,
-            aria_label=f"双幕示例：{name}",
-        )
+        hero = build_two_act_hero(fn(MASTER_DUR), led_left="CRAFT", led_right="STUDIO", use_local_profile=False)
         assert "#111827" not in hero, f"Found #111827 in {name}"
         body = kit.wrap_root_section([hero, kit.wrap_p("示例检验正文。")])
         res = kit.lint_v2_article(body, privacy_tokens=[], privacy_price_regex=None)
-        print(f"Scene [{name}] PASSED: {len(hero.encode('utf-8')) / 1024:.1f} KB, anims={hero.count('<animate')}, lint={res}")
+        print(f"TwoAct [{name}] PASSED: {len(hero.encode('utf-8')) / 1024:.1f} KB, anims={hero.count('<animate')}, lint={res}")
 
 
-def _render_gallery(out_path: str) -> None:
+def _render_gallery(out_path: str, use_local_profile: bool = False) -> None:
     import editorial_v2_kit as kit
 
-    blocks: list[str] = []
-    titles = {
-        "editorial_scan_wave": ("写作与排版审校", "SCAN WAVE", "光束扫过杂乱草稿，收齐行距并化为平滑水波"),
-        "chaos_to_bento": ("流程梳理与知识归档", "BENTO GATE", "倾斜散乱便签穿过绿光分拣门，整齐落入三格工作台"),
-        "balance_tradeoff": ("成本账单与方案取舍", "CALIBRATE", "精密天平称量厚重噪声与精炼绿核，稳稳归零校准"),
-        "agent_relay_network": ("多智能体协同与自动化", "RELAY NET", "单份指令拆给三枚专职节点接力，汇聚成已核验交付件"),
-        "lens_layer_peel": ("拆解复盘与透视结构", "LAYER PEEL", "光学镜片滑入将黑箱纵向剥开三层玻璃，露出核心绿核"),
-    }
-    for key, fn in SCENE_BUILDERS.items():
-        l1, l2, hd = titles[key]
-        blocks.append(kit.make_badge_heading(l1, l2, hd))
-        blocks.append(build_two_act_hero(fn(MASTER_DUR), led_left="CRAFT", led_right="V2.1", use_local_profile=False))
-
-    blocks.extend([
-        kit.make_badge_heading("新增组件", "LIGHT PAPER", "不靠滚动仓与复制卡也能撑起杂志节奏的 4 枚浅纸组件"),
-        kit.make_lead_quote_card("每篇文章的组件组合应当由内容本身长出来，绝不每篇机械照搬同一张零件表。", "v2.1 选配铁律"),
-        kit.make_numbered_steps([
-            ("先判体裁", "商业观点、案例复盘、工具横评、实操教程各自匹配不同核心组件。"),
-            ("按需取舍", "没有长提示词就零滚动仓，没有安装口令就零复制卡，保持页面呼吸感。"),
-        ]),
-        kit.make_comparison_table(
-            ["体裁", "核心组合", "明确省略"],
-            [
-                ["观点判断", "浅纸正文 + 左竖条金句卡", "0 滚动仓 · 0 暗黑框 · 0 复制卡"],
-                ["工具横评", "对比表 + 浏览器真机图", "不塞无用长提示词滚动框"],
-                ["项目复盘", "时间轴 + 对比表 + 步骤卡", "按需留 0~1 个暗黑框"],
-            ],
-            caption="v2.1 按体裁灵活选配示意表",
+    blocks = [
+        kit.make_badge_heading("跑道模式一", "SPOTLIGHT", "小人跑过依次点亮：工具大字招牌 + 动态实操台 + 成果监视屏"),
+        build_runway_spotlight_hero(
+            "Claude Code", ["纯矢量 SMIL", "夜间反白"], "云端回读零残留",
+            use_local_profile=use_local_profile,
         ),
-        kit.make_timeline_list([
-            ("ACT 1 · 0~2.1s", "点阵品牌屏稳住辨识度", "左侧动态形象配右侧带倒影点阵招牌，两秒后 CRT 收束。"),
-            ("ACT 2 · 2.2~6.5s", "按本篇物件定制微缩场景", "从文章具体动作提炼专属动效，告别千篇一律爬阶梯。"),
-        ]),
+        kit.make_badge_heading("跑道模式二", "SWITCH & ENTER", "小人沿箭头跃入右侧工作台屏幕 + 左侧新旧概念动态切换"),
+        build_runway_switch_enter_hero(
+            "Google Team Minis", "裸挂个人号", "身份混用高危", "数字工牌 @agents", "拟稿+真人单向门",
+            screen_title="护栏已生效", use_local_profile=use_local_profile,
+        ),
+        kit.make_badge_heading("跑道模式三", "PIPELINE RELAY", "小人全程跟跑护送：敲代码终端 >>> 自绘线框与工具名 >>> 成片播放器"),
+        build_runway_pipeline_hero(
+            "Markdown 原稿", "CoreText · SMIL", "夜间反色直推",
+            use_local_profile=use_local_profile,
+        ),
         kit.make_emerald_divider(),
-        kit.make_colophon_stamp(),
-    ])
+        kit.make_colophon_stamp(left_env="RUNWAY GALLERY · wechat-editorial-craft v2.2"),
+    ]
     inner = kit.wrap_root_section(blocks)
     kit.lint_v2_article(inner, privacy_tokens=[], privacy_price_regex=None)
-    html_out = kit.build_preview_shell("wechat-editorial-craft v2.1 多场景与新组件总览", "", inner, author="示例作者")
+    html_out = kit.build_preview_shell("wechat-editorial-craft v2.2 双层跑道小人三模式总览", "", inner, author="示例作者")
     Path(out_path).write_text(html_out, encoding="utf-8")
-    print(f"Wrote gallery preview -> {out_path}")
+    print(f"Wrote v2.2 runway gallery -> {out_path}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--render-gallery", default="")
+    parser.add_argument("--local-profile", action="store_true")
     args = parser.parse_args()
     if args.self_test:
         _self_test()
     if args.render_gallery:
-        _render_gallery(args.render_gallery)
+        _render_gallery(args.render_gallery, use_local_profile=args.local_profile)
