@@ -21,8 +21,8 @@ license: MIT
    - 半色调波点底纹用半透明冷灰 `rgba(148, 163, 184, 0.45)`；细下划线用 `border-bottom: 1px solid currentColor;`；玻璃卡片叠层用 `fill="currentColor" fill-opacity="0.06"`。
 3. **双层跑道可动小人片头与「一文一景」工具/概念展示（P1 · v2.2 主力范式）**：
    - 调用 `<SKILL_DIR>/scripts/hero_two_act_kit.py` 生成 `1200×300`（`4:1`）零 JS、零 `<text>` 纯矢量动态开篇头图（循环 `6.4s`）：
-     - **上层常驻品牌天幕（`y=12..88`）**：居中展示逐字波浪点亮的品牌矢量字（左段 `currentColor` 夜间自动反白 + 右段 `#0DA77D` 祖母绿）与镜面倒影、两侧星芒；
-     - **下层跑道与可动小人（`y=96..282`）**：优先自动读取本机 `~/.config/wechat-editorial-craft/brand_profile.json` 指向的骨骼奔跑形象（`runner_svg_path`）与站定形象（`standing_svg_path`），未配置时自动使用开源默认几何奔跑小人；
+     - **上层常驻像素品牌天幕（`y=12..88`）**：居中展示逐字波浪点亮的纯像素点阵品牌字（左段 `currentColor` 夜间自动反白 + 右段 `#0DA77D` 祖母绿）与镜面倒影、两侧像素十字星；
+     - **下层跑道与可动像素小人（`y=96..282`）**：整张头图启用 `shape-rendering="crispEdges"` 统一像素语言（文字、胶囊、箭头与 `32×48` 二头身 8 帧离散奔跑小人风格一致）；优先自动读取本机 `~/.config/wechat-editorial-craft/brand_profile.json` 指向的奔跑与站定形象，未配置时自动使用开源默认连帽衫像素小人；
      - **三大叙事模式按本篇工具与概念选型（严禁每篇重复爬阶梯）**：
        1. `build_runway_spotlight_hero`（工具实测 / 专题推介）：小人跑过左中右三区，依次弹起工具大字招牌与概念胶囊 → 中部动态实操台 → 右侧成果监视屏；
        2. `build_runway_switch_enter_hero`（观点对比 / 架构选型）：小人沿 `>>>` 跑入右侧工作台屏幕站定（旁浮绿勾卡），左侧主标题下方从旧方式动态切换为新工具/新概念；
