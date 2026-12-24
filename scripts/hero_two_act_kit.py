@@ -257,78 +257,163 @@ def default_left_emblem_svg() -> str:
     )
 
 
+def compile_pixel_grid(
+    rows: list[str],
+    palette: dict[str, str],
+    add_dark_halo: bool = True,
+    halo_opacity: float = 0.20,
+) -> str:
+    """Compile an ASCII pixel matrix into compact row-merged SVG `<path>` elements."""
+    h = len(rows)
+    w = max(len(r) for r in rows)
+    norm = [r.ljust(w, ".") for r in rows]
+    out: list[str] = []
+    if add_dark_halo:
+        halo_segs: list[str] = []
+        for y in range(-1, h + 1):
+            x = -1
+            while x <= w:
+                occ = 0 <= y < h and 0 <= x < w and norm[y][x] != "."
+                adj = (not occ) and any(
+                    0 <= y + dy < h and 0 <= x + dx < w and norm[y + dy][x + dx] != "."
+                    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                )
+                if adj:
+                    x0 = x
+                    while x <= w:
+                        occ2 = 0 <= y < h and 0 <= x < w and norm[y][x] != "."
+                        adj2 = (not occ2) and any(
+                            0 <= y + dy < h and 0 <= x + dx < w and norm[y + dy][x + dx] != "."
+                            for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                        )
+                        if adj2:
+                            x += 1
+                        else:
+                            break
+                    halo_segs.append(f"M{x0} {y}h{x - x0}v1h-{x - x0}Z")
+                else:
+                    x += 1
+        if halo_segs:
+            out.append(f'<path fill="#FFFFFF" fill-opacity="{halo_opacity}" d="{"".join(halo_segs)}"></path>')
+
+    by_color: dict[str, list[str]] = {}
+    for y, row in enumerate(norm):
+        x = 0
+        while x < w:
+            ch = row[x]
+            if ch == "." or ch not in palette:
+                x += 1
+                continue
+            x0 = x
+            while x < w and row[x] == ch:
+                x += 1
+            by_color.setdefault(ch, []).append(f"M{x0} {y}h{x - x0}v1h-{x - x0}Z")
+    for ch, segs in by_color.items():
+        out.append(f'<path fill="{palette[ch]}" d="{"".join(segs)}"></path>')
+    return "".join(out)
+
+
+def _build_default_pixel_explorer(running: bool = True, stride_dur: str = "0.64s") -> str:
+    """Open-source generic 32x48 chibi pixel-art explorer (emerald hoodie + headphones, zero personal likeness)."""
+    pal = {
+        "K": "#141824", "H": "#252E44", "h": "#3A486B", "l": "#5A6E9C",
+        "F": "#FFE4CA", "f": "#F6C8A6", "d": "#D69878", "p": "#F39D8E", "m": "#9E5346",
+        "W": "#FFFFFF", "C": "#D8E4F2", "E": "#191E2E", "e": "#0DA77D",
+        "T": "#0DA77D", "t": "#0A7C5D", "g": "#52F2C2",
+        "B": "#1E293B", "b": "#334155", "v": "#475569",
+    }
+    head_grid = [
+        "..........KKKKKKKKKK............",
+        "........KKTggggggggTKK..........",
+        "......KKTThhhhhhhhhhTTKK........",
+        ".....KThhllhhhhhhhhllhhTK.......",
+        "....KThhllhhhhhhhhhhllhhTK......",
+        "...KThhhhhhhhhhhhhhhhhhhhTK.....",
+        "..KThhHHHHHHHHHHHHHHHHHHHHK.....",
+        "..KThHHHHHHHHHHHHHHHHHHHHHK.....",
+        ".KTTKHHhHHHHHHHHHHHHHHhHHHK.....",
+        ".KggKHHhHHhHHHHHHHHHhHHhHHK.....",
+        ".KTTKHHhHHFFhHHHHhFFHHHhHHK.....",
+        ".KggKHHhKFFFFhHHhFFFFKHHhHK.....",
+        ".KTTKHHKFFFFFFFFFFFFFFKHHK......",
+        "..KKKHHKFFFFFFFFFFFFFFFKK.......",
+        "..KKKTTKFFWEEFFFFFWEEFFK........",
+        "...KTggKFFWEEFFFFFWEEFFK........",
+        "...KTggKFFWeeFFFFFWeeFFK........",
+        "....KTTKfpFFFFFFFFFFFFpK........",
+        ".....KKKdfFFFFFFFFFfmFFK........",
+        ".......KKddfFFFFFFFmmFFK........",
+        ".........KKddFFFFFFFFKK.........",
+        "...........KKddFFFFKK...........",
+        ".............KKKKKK.............",
+    ]
+    torso_grid = [
+        "......KddFFK......",
+        "....KKTTTTTTKK....",
+        "..KKgTTTTTTTTgKK..",
+        ".KgTTTWWTTWWTTTgK.",
+        ".KTTTTTWWWWTTTTTK.",
+        ".KTTtTTTTTTTTtTTK.",
+        ".KTTtTTTggTTTtTTK.",
+        ".KTTtTTTTTTTTtTTK.",
+        "..KttTTTTTTTTttK..",
+        "..KttTTTTTTTTttK..",
+        "..KtttTTTTTTtttK..",
+        "...KKttttttttKK...",
+        ".....KKKKKKKK.....",
+    ]
+    back_leg_grid = [
+        ".KKKKKK...", "KBbbBBBK..", "KBbbBBBK..", "KBbbBBBK..", ".KBbbBBK..", ".KBbbBBK..",
+        ".KBbbBBBK.", ".KBBbbBBK.", ".KBttBBBK.", ".KKKKKKKK.", ".KBbbBBBKK", ".KCCCCCCCK", "..KKKKKKK.",
+    ]
+    front_leg_grid = [
+        ".KKKKKK...", "KbvvbbBK..", "KbvvbbBK..", "KbvvbbBK..", ".KbvvBBK..", ".KbvvBBK..",
+        ".KbvvbbBK.", ".KbbvvBBK.", ".KbTTbbBK.", ".KKKKKKKK.", ".KbbbbbBKK", ".KWWWWWWWK", "..KKKKKKK.",
+    ]
+    back_arm_grid = [
+        ".KKKK..", "KttTTK.", "KttTTK.", "KttTTK.", ".KttTK.", ".KttTK.",
+        ".KCCCK.", ".KdfFK.", ".KdfFKK", ".KddfFK", "..KKKK.",
+    ]
+    front_arm_grid = [
+        ".KKKKK..", "KggTTTK.", "KgTTTTK.", "KTTTTTK.", ".KTTTTK.", ".KTTTTK.",
+        ".KTggTK.", ".KWWWWK.", ".KfFFFK.", ".KfFFFKK", ".KdfFFFK", "..KKKKK.",
+    ]
+    head = (
+        '<g transform="translate(0 1)">'
+        + compile_pixel_grid(head_grid, pal, add_dark_halo=True, halo_opacity=0.22)
+        + '<path fill="#FFFFFF" d="M12 14h1v1h-1ZM20 14h1v1h-1Z"></path></g>'
+    )
+    torso = f'<g transform="translate(7 23)">{compile_pixel_grid(torso_grid, pal, add_dark_halo=True, halo_opacity=0.18)}</g>'
+    bl = compile_pixel_grid(back_leg_grid, pal, add_dark_halo=True, halo_opacity=0.14)
+    fl = compile_pixel_grid(front_leg_grid, pal, add_dark_halo=True, halo_opacity=0.15)
+    ba = compile_pixel_grid(back_arm_grid, pal, add_dark_halo=True, halo_opacity=0.14)
+    fa = compile_pixel_grid(front_arm_grid, pal, add_dark_halo=True, halo_opacity=0.14)
+    shadow = '<path fill="currentColor" fill-opacity="0.22" d="M6 47h21v1H6Z"></path>'
+
+    if running:
+        bl_g = f'<g transform="translate(19 35)"><g><animateTransform attributeName="transform" type="rotate" dur="{stride_dur}" repeatCount="indefinite" values="-22;-11;0;16;24;10;-6;-19" calcMode="discrete"></animateTransform><g transform="translate(-3 -1)">{bl}</g></g></g>'
+        fl_g = f'<g transform="translate(14 35)"><g><animateTransform attributeName="transform" type="rotate" dur="{stride_dur}" repeatCount="indefinite" values="22;11;0;-16;-24;-10;6;19" calcMode="discrete"></animateTransform><g transform="translate(-3 -1)">{fl}</g></g></g>'
+        ba_g = f'<g transform="translate(21 26)"><g><animateTransform attributeName="transform" type="rotate" dur="{stride_dur}" repeatCount="indefinite" values="25;12;0;-14;-25;-11;1;13" calcMode="discrete"></animateTransform><g transform="translate(-2 -1)">{ba}</g></g></g>'
+        fa_g = f'<g transform="translate(11 26)"><g><animateTransform attributeName="transform" type="rotate" dur="{stride_dur}" repeatCount="indefinite" values="-25;-12;0;14;25;11;-1;-13" calcMode="discrete"></animateTransform><g transform="translate(-3 -1)">{fa}</g></g></g>'
+        upper = f'<g><animateTransform attributeName="transform" type="translate" dur="{stride_dur}" repeatCount="indefinite" values="0 0;0 1;0 0;0 -1;0 0;0 1;0 0;0 -1" calcMode="discrete"></animateTransform>{ba_g}{torso}{head}{fa_g}</g>'
+    else:
+        bl_g = f'<g transform="translate(19 35)"><g transform="translate(-3 -1)">{bl}</g></g>'
+        fl_g = f'<g transform="translate(14 35)"><g transform="translate(-3 -1)">{fl}</g></g>'
+        ba_g = f'<g transform="translate(21 26)"><g transform="translate(-2 -1)">{ba}</g></g>'
+        fa_g = f'<g transform="translate(11 26)"><g transform="translate(-3 -1)">{fa}</g></g>'
+        upper = f'<g><animateTransform attributeName="transform" type="translate" dur="0.96s" repeatCount="indefinite" values="0 0;0 -1;0 0" calcMode="discrete"></animateTransform>{ba_g}{torso}{head}{fa_g}</g>'
+
+    return f'<g shape-rendering="crispEdges" transform="scale(3.15) translate(-16 -47)">{shadow}{bl_g}{fl_g}{upper}</g>'
+
+
 def default_geometric_runner_svg(stride_dur: str = "0.64s") -> str:
-    """Articulated minimalist geometric runner anchored at foot-ground `(0, 0)` (height ~142px)."""
-    shadow = (
-        '<ellipse cx="0" cy="1" rx="20" ry="3.5" fill="currentColor" fill-opacity="0.18">'
-        f'<animate attributeName="rx" values="20;15;20;15;20" keyTimes="0;0.25;0.5;0.75;1" dur="{stride_dur}" repeatCount="indefinite"></animate>'
-        "</ellipse>"
-    )
-    back_arm = (
-        '<g>'
-        f'<animateTransform attributeName="transform" type="rotate" values="28 5 -86;-26 5 -86;28 5 -86" '
-        f'keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
-        '<path d="M1 -86 A4.5 4.5 0 0 1 9.5 -86 L14 -60 L6.5 -58 L0.5 -76 Z" fill="currentColor" fill-opacity="0.45"></path>'
-        "</g>"
-    )
-    back_leg = (
-        '<g>'
-        f'<animateTransform attributeName="transform" type="rotate" values="-28 3 -48;28 3 -48;-28 3 -48" '
-        f'keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
-        '<rect x="-2" y="-50" width="10" height="44" rx="5" fill="currentColor" fill-opacity="0.48"></rect>'
-        '<rect x="-2" y="-9" width="18" height="9" rx="4" fill="currentColor" fill-opacity="0.65"></rect>'
-        "</g>"
-    )
-    front_leg = (
-        '<g>'
-        f'<animateTransform attributeName="transform" type="rotate" values="28 -3 -48;-28 -3 -48;28 -3 -48" '
-        f'keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
-        '<rect x="-8" y="-50" width="10" height="44" rx="5" fill="currentColor" fill-opacity="0.82"></rect>'
-        '<rect x="-8" y="-9" width="18" height="9" rx="4" fill="#0DA77D"></rect>'
-        "</g>"
-    )
-    torso = (
-        '<rect x="-15" y="-94" width="32" height="50" rx="11" fill="currentColor" fill-opacity="0.85"></rect>'
-        '<rect x="3" y="-82" width="10" height="6" rx="2" fill="#0DA77D"></rect>'
-        '<rect x="-20" y="-144" width="44" height="44" rx="14" fill="currentColor" fill-opacity="0.10" '
-        'stroke="currentColor" stroke-width="2.4"></rect>'
-        '<rect x="-4" y="-128" width="22" height="12" rx="5" fill="#0DA77D"></rect>'
-        '<circle cx="11" cy="-122" r="2.6" fill="#FFFFFF"></circle>'
-    )
-    front_arm = (
-        '<g>'
-        f'<animateTransform attributeName="transform" type="rotate" values="-28 -6 -85;30 -6 -85;-28 -6 -85" '
-        f'keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
-        '<path d="M-10.5 -85 A4.5 4.5 0 0 1 -1.5 -85 L4 -60 L-3.5 -57.5 L-11 -75 Z" fill="#0DA77D"></path>'
-        "</g>"
-    )
-    return (
-        shadow
-        + '<g>'
-        f'<animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0;0 -4;0 0" '
-        f'keyTimes="0;0.25;0.5;0.75;1" dur="{stride_dur}" repeatCount="indefinite"></animateTransform>'
-        + back_arm + back_leg + front_leg + torso + front_arm + "</g>"
-    )
+    """Open-source articulated pixel-art runner anchored at foot-ground `(0, 0)`."""
+    return _build_default_pixel_explorer(running=True, stride_dur=stride_dur)
 
 
 def default_geometric_standing_svg() -> str:
-    """Matching standing geometric mascot anchored at `(0, 0)`."""
-    return (
-        '<ellipse cx="0" cy="1" rx="18" ry="3.4" fill="currentColor" fill-opacity="0.18"></ellipse>'
-        '<g>'
-        '<animateTransform attributeName="transform" type="translate" values="0 0;0 -2.4;0 0" dur="2.4s" repeatCount="indefinite"></animateTransform>'
-        '<rect x="1" y="-50" width="9" height="44" rx="4.5" fill="currentColor" fill-opacity="0.52"></rect>'
-        '<rect x="1" y="-8" width="16" height="8" rx="3.5" fill="currentColor" fill-opacity="0.7"></rect>'
-        '<rect x="-10" y="-50" width="9" height="44" rx="4.5" fill="currentColor" fill-opacity="0.82"></rect>'
-        '<rect x="-10" y="-8" width="16" height="8" rx="3.5" fill="#0DA77D"></rect>'
-        '<rect x="-15" y="-94" width="32" height="50" rx="11" fill="currentColor" fill-opacity="0.85"></rect>'
-        '<rect x="3" y="-82" width="10" height="6" rx="2" fill="#0DA77D"></rect>'
-        '<rect x="-20" y="-144" width="44" height="44" rx="14" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="2.4"></rect>'
-        '<rect x="-4" y="-128" width="22" height="12" rx="5" fill="#0DA77D"></rect>'
-        '<circle cx="11" cy="-122" r="2.6" fill="#FFFFFF"></circle>'
-        '<rect x="-13" y="-86" width="8" height="32" rx="4" fill="#0DA77D"></rect>'
-        "</g>"
-    )
+    """Matching standing open-source pixel-art explorer anchored at `(0, 0)`."""
+    return _build_default_pixel_explorer(running=False)
 
 
 def _resolve_brand_and_rigs(
