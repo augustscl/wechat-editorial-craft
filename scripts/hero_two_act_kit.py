@@ -247,22 +247,15 @@ def vector_text_group(
     align: str = "left",
     font_name: str = "PingFangSC-Semibold",
     shadow_fill: str = "",
-    shadow_dx: float = 3.0,
-    shadow_dy: float = 3.0,
-    shadow_opacity: float = 0.24,
+    shadow_dx: float = 2.5,
+    shadow_dy: float = 2.5,
+    shadow_opacity: float = 0.20,
 ) -> tuple[str, float, float]:
-    """Place a crisp pixel-bitmap `<path>` phrase at `(x, y)` (zero `<text>`, 100% Dark-Mode safe)."""
-    is_headline = font_size >= 30.0
-    dot_pad = 0.28 if is_headline else 0.18
-    g = rasterize_pixel_glyph(
-        text,
-        cjk_size=15,
-        prefer_monaco_ascii=is_headline,
-        dot_pad=dot_pad,
-    )
+    """Place a crisp CoreText pure-Bezier `<path>` phrase at `(x, y)` (zero `<text>`, 100% Dark-Mode safe)."""
+    g = export_vector_glyphs([text], font_size=font_size, font_name=font_name)[text]
     gw, gh, d = float(g["width"]), float(g["height"]), g["d"]
-    sc = font_size / max(1.0, gh)
-    if max_width is not None and gw * sc > max_width and gw > 0:
+    sc = 1.0
+    if max_width is not None and gw > max_width and gw > 0:
         sc = max_width / gw
     rw = gw * sc
     rh = gh * sc
@@ -271,7 +264,7 @@ def vector_text_group(
     if shadow_fill and d:
         sh = (
             f'<path d="{d}" fill="{shadow_fill}" fill-opacity="{shadow_opacity}" '
-            f'transform="translate({_fmt(shadow_dx / sc)} {_fmt(shadow_dy / sc)})"></path>'
+            f'transform="translate({_fmt1(shadow_dx / sc)} {_fmt1(shadow_dy / sc)})"></path>'
         )
     main = f'<path d="{d}" fill="{fill}"></path>' if d else ""
     svg = (
@@ -293,25 +286,23 @@ def vector_pill_badge(
     text_fill: str = "#0DA77D",
     pad_x: float = 14.0,
     max_width: float | None = None,
-    rx: float = 2.0,
+    rx: float = 7.0,
 ) -> tuple[str, float]:
-    """Render a crisp pixel-styled badge pill with 1-bit pixel-bitmap `<path>` text inside."""
+    """Render a clean rounded pill with smooth CoreText pure-Bezier `<path>` text inside."""
     max_txt_w = (max_width - pad_x * 2) if max_width else None
-    g = rasterize_pixel_glyph(text, cjk_size=15, prefer_monaco_ascii=False, dot_pad=0.18)
+    g = export_vector_glyphs([text], font_size=font_size)[text]
     gw, gh, d = float(g["width"]), float(g["height"]), g["d"]
-    # Keep pixel pills clean & readable at ~1.4x-1.7x pixel grid height
-    sc = (font_size * 1.15) / max(1.0, gh)
-    if max_txt_w is not None and gw * sc > max_txt_w and gw > 0:
+    sc = 1.0
+    if max_txt_w is not None and gw > max_txt_w and gw > 0:
         sc = max_txt_w / gw
     rw = gw * sc
     rh = gh * sc
     pw = rw + pad_x * 2
     tx = x + pad_x
-    ty = y + (height - rh) / 2.0
-    prx = min(rx, 2.0)
-    stroke_attr = f' stroke="{border_stroke}" stroke-width="1.6"' if border_stroke else ""
+    ty = y + (height - rh) / 2.0 + 0.5
+    stroke_attr = f' stroke="{border_stroke}" stroke-width="1.4"' if border_stroke else ""
     svg = (
-        f'<rect x="{_fmt1(x)}" y="{_fmt1(y)}" width="{_fmt1(pw)}" height="{_fmt1(height)}" rx="{_fmt1(prx)}" '
+        f'<rect x="{_fmt1(x)}" y="{_fmt1(y)}" width="{_fmt1(pw)}" height="{_fmt1(height)}" rx="{_fmt1(rx)}" '
         f'fill="{bg_fill}" fill-opacity="{bg_opacity}"{stroke_attr}></rect>'
         f'<g transform="translate({_fmt1(tx)} {_fmt1(ty)}) scale({_fmt(sc)})">'
         f'<path d="{d}" fill="{text_fill}"></path></g>'
@@ -543,93 +534,146 @@ def build_top_brand_marquee(
     dur: str = RUNWAY_DUR,
 ) -> str:
     """
-    Persistent top pixel-bitmap brand marquee (`y=12..88` on `1200x300`) with per-character
-    wave illumination (`0.60 -> 1.0`), flipped `0.10`-opacity pixel reflection, and pixel `+`
-    cross sparkles. 100% pure `<path>` (zero `<text>`) & WeChat Dark Mode safe (`currentColor`).
+    Persistent top LED dot-matrix brand banner (`y=12..124` on `1200x330`), using the exact
+    upright STHeiti-Medium grayscale-sampled round LED matrix engine (`currentColor` left +
+    `#0DA77D` emerald right & blinking cursor `|` + 6-row decaying mirror reflection).
     """
-    tokens: list[tuple[str, str]] = []
-    for ch in led_left:
-        tokens.append((ch if ch.strip() else " ", "currentColor"))
-    if led_left and led_right:
-        tokens.append((" ", "currentColor"))
-    for ch in led_right:
-        tokens.append((ch if ch.strip() else " ", "#0DA77D"))
+    font_candidates = [
+        "/System/Library/Fonts/STHeiti Medium.ttc",
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    font_path = next((p for p in font_candidates if os.path.exists(p)), "")
+    font = ImageFont.truetype(font_path, 17, index=0) if font_path else ImageFont.load_default()
 
-    non_space = [ch for ch, _ in tokens if ch != " "]
-    glyph_map = {ch: rasterize_pixel_glyph(ch, cjk_size=15, prefer_monaco_ascii=False, dot_pad=0.28) for ch in set(non_space)}
+    full_text = f"{led_left} {led_right}".strip()
+    im = Image.new("L", (260, 26), 0)
+    dr = ImageDraw.Draw(im)
+    dr.text((2, 2), full_text, fill=255, font=font)
+    arr = np.array(im)
 
-    char_gap = 2.0
-    space_w = 6.0
-    widths = [space_w if ch == " " else float(glyph_map[ch]["width"]) for ch, _ in tokens]
-    max_gh = max((float(glyph_map[ch]["height"]) for ch in non_space), default=15.0)
-    total_w = sum(widths) + char_gap * max(0, len(tokens) - 1)
-    # Iconic chunky pixel marquee scale (~3.55x -> ~53px tall on 1200x300)
-    sc = min(3.55, 860.0 / total_w) if total_w > 0 else 3.4
-    scaled_w = total_w * sc
-    start_x = (1200.0 - scaled_w) / 2.0
-    y_top = 14.0
+    ys, xs = np.where(arr > 95)
+    assert len(xs) > 0, f"Failed to rasterize LED marquee text: {full_text}"
+    y0, y1 = int(ys.min()), int(ys.max())
+    x0, x1 = int(xs.min()), int(xs.max())
+    sub = arr[y0 : y1 + 1, x0 : x1 + 1]
+    t_rows, t_cols = sub.shape
 
-    main_chars: list[str] = []
-    refl_chars: list[str] = []
-    n_lit = max(1, len(non_space))
-    lit_idx = 0
-    cur_x = 0.0
-    for (ch, color), w in zip(tokens, widths):
-        if ch == " ":
-            cur_x += w + char_gap
-            continue
-        d = glyph_map[ch]["d"]
-        t0 = round(0.05 + (lit_idx / n_lit) * 0.28, 4)
-        t1 = round(min(0.42, t0 + 0.045), 4)
-        lit_idx += 1
-        if d:
-            main_chars.append(
-                f'<g transform="translate({_fmt1(cur_x)} 0)" opacity="0.62">'
-                f'<animate attributeName="opacity" values="0.62;0.62;1;1;0.62;0.62" '
-                f'keyTimes="0;{t0:.4f};{t1:.4f};0.88;0.95;1" dur="{dur}" repeatCount="indefinite"></animate>'
-                f'<path d="{d}" fill="{color}"></path></g>'
+    left_advance = int(round(dr.textlength(f"{led_left} ", font=font))) if led_left else 0
+    split_col = max(0, (2 + left_advance) - x0) if led_left else 0
+
+    pitch = 5.0 if t_cols <= 148 else max(3.8, 760.0 / (t_cols + 10))
+    grid_rows = max(18, t_rows + 2)
+    grid_cols = max(t_cols + 14, int(round(820.0 / pitch)))
+    panel_w = (grid_cols - 1) * pitch
+    gx0 = (1200.0 - panel_w) / 2.0
+    gy0 = 12.0
+
+    content_cols = t_cols + 5
+    col_off = max(2, (grid_cols - content_cols) // 2)
+    row_off = max(1, (grid_rows - t_rows) // 2)
+    dot_w = min(3.6, pitch * 0.71)
+
+    bg_lines: list[str] = []
+    gx1 = gx0 + panel_w
+    for r in range(grid_rows):
+        ry = gy0 + r * pitch
+        bg_lines.append(
+            f'<line x1="{_fmt1(gx0)}" y1="{_fmt1(ry)}" x2="{_fmt1(gx1)}" y2="{_fmt1(ry)}" '
+            f'stroke="currentColor" stroke-opacity="0.09" stroke-width="{_fmt1(dot_w * 0.65)}" '
+            f'stroke-linecap="round" stroke-dasharray="0.01 {_fmt1(pitch)}"></line>'
+        )
+
+    left_dots: list[str] = []
+    right_dots: list[str] = []
+    refl_left: dict[int, list[str]] = {}
+    refl_right: dict[int, list[str]] = {}
+    refl_y0 = gy0 + grid_rows * pitch + 4.5
+    refl_depth = 6
+
+    for r in range(t_rows):
+        py = gy0 + (row_off + r) * pitch
+        k_refl = (t_rows - 1) - r
+        for c in range(t_cols):
+            if sub[r, c] <= 105:
+                continue
+            px = gx0 + (col_off + c) * pitch
+            tok = f"M{_fmt1(px)} {_fmt1(py)}h.01"
+            if c < split_col:
+                left_dots.append(tok)
+            else:
+                right_dots.append(tok)
+            if 0 <= k_refl < refl_depth:
+                ry = refl_y0 + k_refl * pitch
+                rtok = f"M{_fmt1(px)} {_fmt1(ry)}h.01"
+                if c < split_col:
+                    refl_left.setdefault(k_refl, []).append(rtok)
+                else:
+                    refl_right.setdefault(k_refl, []).append(rtok)
+
+    cur_c0 = col_off + t_cols + 3
+    cur_main: list[str] = []
+    cur_refl: dict[int, list[str]] = {}
+    for r in range(t_rows):
+        py = gy0 + (row_off + r) * pitch
+        k_refl = (t_rows - 1) - r
+        for dc in (0, 1):
+            px = gx0 + (cur_c0 + dc) * pitch
+            cur_main.append(f"M{_fmt1(px)} {_fmt1(py)}h.01")
+            if 0 <= k_refl < refl_depth:
+                ry = refl_y0 + k_refl * pitch
+                cur_refl.setdefault(k_refl, []).append(f"M{_fmt1(px)} {_fmt1(ry)}h.01")
+
+    refl_ops = [0.22, 0.16, 0.11, 0.075, 0.045, 0.022]
+    refl_paths: list[str] = []
+    for k in range(refl_depth):
+        op = refl_ops[k]
+        if k in refl_left:
+            refl_paths.append(
+                f'<path d="{"".join(refl_left[k])}" fill="none" stroke="currentColor" '
+                f'stroke-opacity="{op}" stroke-width="{_fmt1(dot_w)}" stroke-linecap="round"></path>'
             )
-            refl_chars.append(
-                f'<g transform="translate({_fmt1(cur_x)} 0)">'
-                f'<path d="{d}" fill="{color}"></path></g>'
+        if k in refl_right:
+            refl_paths.append(
+                f'<path d="{"".join(refl_right[k])}" fill="none" stroke="#0DA77D" '
+                f'stroke-opacity="{op}" stroke-width="{_fmt1(dot_w)}" stroke-linecap="round"></path>'
             )
-        cur_x += w + char_gap
 
-    # Pixel mirror reflection directly below baseline (~y=66 -> y=68..86)
-    refl_y = y_top + max_gh * sc * 1.35 + 4.0
-    # Crisp 5x5 pixel '+' cross stars flanking the pixel marquee
-    px_star = "M-2 -6h4v4h4v4h-4v4h-4v-4h-4v-4h4Z"
-    sparkles = (
-        f'<g transform="translate({_fmt1(max(72.0, start_x - 48.0))} 40)">'
-        '<g><animateTransform attributeName="transform" type="scale" values="0.7;1.15;0.7" dur="4.2s" calcMode="discrete" repeatCount="indefinite"></animateTransform>'
-        f'<path d="{px_star}" fill="#0DA77D" fill-opacity="0.78"></path></g></g>'
-        f'<g transform="translate({_fmt1(min(1124.0, start_x + scaled_w + 44.0))} 44)">'
-        '<g><animateTransform attributeName="transform" type="scale" values="1.15;0.7;1.15" dur="4.8s" calcMode="discrete" repeatCount="indefinite"></animateTransform>'
-        f'<path d="{px_star}" fill="#F59E0B" fill-opacity="0.82"></path></g></g>'
-        f'<g transform="translate({_fmt1(min(1156.0, start_x + scaled_w + 76.0))} 24)">'
-        '<g><animateTransform attributeName="transform" type="scale" values="0.65;1.0;0.65" dur="3.6s" calcMode="discrete" repeatCount="indefinite"></animateTransform>'
-        f'<path d="{px_star}" fill="#60A5FA" fill-opacity="0.80"></path></g></g>'
+    cur_refl_paths = [
+        f'<path d="{"".join(cur_refl[k])}" fill="none" stroke="#0DA77D" '
+        f'stroke-opacity="{refl_ops[k]}" stroke-width="{_fmt1(dot_w)}" stroke-linecap="round"></path>'
+        for k in range(refl_depth)
+        if k in cur_refl
+    ]
+    cursor_svg = (
+        '<g opacity="1">'
+        f'<animate attributeName="opacity" values="1;0.12;1;0.12;1;0.12;1" '
+        f'keyTimes="0;0.16;0.33;0.50;0.66;0.83;1" dur="{dur}" repeatCount="indefinite"></animate>'
+        f'<path d="{"".join(cur_main)}" fill="none" stroke="#0DA77D" stroke-width="{_fmt1(dot_w)}" stroke-linecap="round"></path>'
+        + "".join(cur_refl_paths)
+        + "</g>"
     )
 
     return (
-        f'<g transform="translate({_fmt1(start_x)} {_fmt1(y_top)}) scale({_fmt(sc)})">'
-        + "".join(main_chars)
-        + "</g>"
-        + f'<g transform="translate({_fmt1(start_x)} {_fmt1(refl_y)}) scale({_fmt(sc)} {_fmt(-0.34 * sc)})" opacity="0.10">'
-        + "".join(refl_chars)
-        + "</g>"
-        + sparkles
+        "".join(bg_lines)
+        + (f'<path d="{"".join(left_dots)}" fill="none" stroke="currentColor" stroke-width="{_fmt1(dot_w)}" stroke-linecap="round"></path>' if left_dots else "")
+        + (f'<path d="{"".join(right_dots)}" fill="none" stroke="#0DA77D" stroke-width="{_fmt1(dot_w)}" stroke-linecap="round"></path>' if right_dots else "")
+        + "".join(refl_paths)
+        + cursor_svg
     )
 
 
 def build_runway_ground() -> str:
-    """Clean horizontal pixel runway ground line (`y=272`) + 16 emerald dashed track markers (`y=281`)."""
+    """Clean horizontal runway ground line (`y=272`) + 16 emerald dashed track markers (`y=281`)."""
     dashes = "".join(
-        f'<rect x="{54 + i * 70}" y="280" width="32" height="3" fill="#0DA77D" fill-opacity="0.28"></rect>'
+        f'<line x1="{54 + i * 70}" y1="281" x2="{86 + i * 70}" y2="281" '
+        'stroke="#0DA77D" stroke-opacity="0.26" stroke-width="2" stroke-linecap="round"></line>'
         for i in range(16)
     )
     return (
-        '<rect x="36" y="271" width="1128" height="3" fill="currentColor" fill-opacity="0.22"></rect>'
+        '<line x1="36" y1="272" x2="1164" y2="272" stroke="currentColor" '
+        'stroke-opacity="0.20" stroke-width="2" stroke-linecap="round"></line>'
         + dashes
     )
 
@@ -650,60 +694,44 @@ def _pop_in_group(inner: str, t0: float, t1: float, dy: float = 14.0, dur: str =
     )
 
 
-def _pulsing_chevrons(x0: float, y0: float, count: int = 3, step: float = 20.0, color: str = "#0DA77D", dur: str = "1.2s") -> str:
-    """Crisp pixel-stepped `>>>` chevrons."""
+def _pulsing_chevrons(x0: float, y0: float, count: int = 3, step: float = 18.0, color: str = "#0DA77D", dur: str = "1.2s") -> str:
     items = []
     for i in range(count):
         cx = x0 + i * step
         begin = f"{i * 0.18:.2f}s"
-        d = (
-            f"M{_fmt1(cx)} {_fmt1(y0 - 10)}h4v4h-4Z"
-            f"M{_fmt1(cx + 4)} {_fmt1(y0 - 6)}h4v4h-4Z"
-            f"M{_fmt1(cx + 8)} {_fmt1(y0 - 2)}h4v4h-4Z"
-            f"M{_fmt1(cx + 4)} {_fmt1(y0 + 2)}h4v4h-4Z"
-            f"M{_fmt1(cx)} {_fmt1(y0 + 6)}h4v4h-4Z"
-        )
         items.append(
-            f'<path d="{d}" fill="{color}" opacity="0.25">'
+            f'<path d="M{_fmt1(cx)} {_fmt1(y0 - 9)} L{_fmt1(cx + 9)} {_fmt1(y0)} L{_fmt1(cx)} {_fmt1(y0 + 9)}" '
+            f'fill="none" stroke="{color}" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.25">'
             f'<animate attributeName="opacity" values="0.22;1;0.22" dur="{dur}" begin="{begin}" repeatCount="indefinite"></animate></path>'
         )
     return "".join(items)
 
 
 def _pixel_right_arrow(x: float, y_mid: float, color: str) -> str:
-    """Crisp pixel-stepped horizontal arrow `->` centered vertically at `y_mid`."""
+    """Clean anti-aliased directional right arrow centered vertically at `y_mid`."""
     return (
-        f'<path fill="{color}" d="'
-        f'M{_fmt1(x)} {_fmt1(y_mid - 2)}h18v4h-18Z'
-        f'M{_fmt1(x + 12)} {_fmt1(y_mid - 8)}h4v4h-4Z'
-        f'M{_fmt1(x + 16)} {_fmt1(y_mid - 5)}h4v10h-4Z'
-        f'M{_fmt1(x + 20)} {_fmt1(y_mid - 2)}h4v4h-4Z'
-        f'M{_fmt1(x + 12)} {_fmt1(y_mid + 4)}h4v4h-4Z"></path>'
+        f'<path d="M{_fmt1(x)} {_fmt1(y_mid)} H{_fmt1(x + 22)} '
+        f'M{_fmt1(x + 15)} {_fmt1(y_mid - 7)} L{_fmt1(x + 23)} {_fmt1(y_mid)} L{_fmt1(x + 15)} {_fmt1(y_mid + 7)}" '
+        f'fill="none" stroke="{color}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"></path>'
     )
 
 
 def _pixel_check_badge(cx: float, cy: float, size: float = 28.0) -> str:
-    """Crisp pixel-art emerald square badge with stepped white checkmark."""
-    half = size / 2.0
-    x0, y0 = cx - half, cy - half
+    """Clean glowing emerald checkmark circle emblem."""
+    r = size / 2.0
     return (
-        f'<rect x="{_fmt1(x0 + 3)}" y="{_fmt1(y0)}" width="{_fmt1(size - 6)}" height="{_fmt1(size)}" fill="#0DA77D"></rect>'
-        f'<rect x="{_fmt1(x0)}" y="{_fmt1(y0 + 3)}" width="{_fmt1(size)}" height="{_fmt1(size - 6)}" fill="#0DA77D"></rect>'
-        f'<path fill="#FFFFFF" d="'
-        f'M{_fmt1(cx - 7)} {_fmt1(cy - 1)}h3v3h-3Z'
-        f'M{_fmt1(cx - 4)} {_fmt1(cy + 2)}h3v3h-3Z'
-        f'M{_fmt1(cx - 1)} {_fmt1(cy + 2)}h3v3h-3Z'
-        f'M{_fmt1(cx + 2)} {_fmt1(cy - 1)}h3v3h-3Z'
-        f'M{_fmt1(cx + 5)} {_fmt1(cy - 4)}h3v3h-3Z"></path>'
+        f'<circle cx="{_fmt1(cx)}" cy="{_fmt1(cy)}" r="{_fmt1(r + 4)}" fill="#0DA77D" fill-opacity="0.14" stroke="#0DA77D" stroke-width="1.5"></circle>'
+        f'<circle cx="{_fmt1(cx)}" cy="{_fmt1(cy)}" r="{_fmt1(r)}" fill="#0DA77D"></circle>'
+        f'<path d="M{_fmt1(cx - 6)} {_fmt1(cy)} L{_fmt1(cx - 1.5)} {_fmt1(cy + 4.5)} L{_fmt1(cx + 6.5)} {_fmt1(cy - 4)}" '
+        'fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>'
     )
 
 
 def _wrap_runway_svg(inner: str, aria_label: str) -> str:
     return (
         '<section style="padding: 0px 12px; margin: 0px 0px 22px;">'
-        '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" '
-        'shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" '
-        'data-v2="hero-svg" data-v2-transparent="1" '
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="330" viewBox="0 0 1200 330" '
+        'preserveAspectRatio="xMidYMid meet" data-v2="hero-svg" data-v2-transparent="1" '
         f'role="img" aria-label="{html.escape(aria_label)}" '
         'style="display: block; width: 100%; height: auto; max-width: 677px; margin: 0px auto; '
         'background: transparent; color: rgb(24, 34, 52);">'
@@ -791,26 +819,25 @@ def build_runway_spotlight_hero(
     stage2_inner = center_stage_svg if center_stage_svg is not None else _default_spotlight_center_stage(dur)
     station2 = _pop_in_group(stage2_inner, 0.27, 0.36, dy=12, dur=dur)
 
-    # Station 3 (Right x=796..1136): Pixel-framed Verified Result Monitor
+    # Station 3 (Right x=796..1136): Clean Verified Result Monitor
     rc_svg, _, _ = vector_text_group(
-        right_concept, x=966, y=202, font_size=21.0, fill="currentColor", max_width=278, align="center"
+        right_concept, x=966, y=202, font_size=18.5, fill="currentColor", max_width=278, align="center"
     )
     station3_inner = (
-        '<rect x="796" y="112" width="340" height="148" rx="2" fill="currentColor" fill-opacity="0.05" '
-        'stroke="currentColor" stroke-opacity="0.38" stroke-width="2"></rect>'
-        '<rect x="796" y="140" width="340" height="2" fill="currentColor" fill-opacity="0.20"></rect>'
-        '<rect x="812" y="123" width="7" height="7" fill="#EF4444" fill-opacity="0.85"></rect>'
-        '<rect x="826" y="123" width="7" height="7" fill="#F59E0B" fill-opacity="0.88"></rect>'
-        '<rect x="840" y="123" width="7" height="7" fill="#0DA77D"></rect>'
-        # Pixel viewfinder corner brackets inside screen
-        '<path d="M816 154h14v3h-11v11h-3ZM1116 154v14h-3v-11h-11v-3ZM816 244v-14h3v11h11v3ZM1116 244h-14v-3h11v-11h3Z" '
-        'fill="#0DA77D" fill-opacity="0.72"></path>'
-        + _pixel_check_badge(966, 174, size=30.0)
+        '<rect x="796" y="112" width="340" height="148" rx="10" fill="currentColor" fill-opacity="0.05" '
+        'stroke="currentColor" stroke-opacity="0.34" stroke-width="1.8"></rect>'
+        '<line x1="796" y1="142" x2="1136" y2="142" stroke="currentColor" stroke-opacity="0.18" stroke-width="1.3"></line>'
+        '<circle cx="816" cy="127" r="4" fill="#EF4444" fill-opacity="0.80"></circle>'
+        '<circle cx="831" cy="127" r="4" fill="#F59E0B" fill-opacity="0.84"></circle>'
+        '<circle cx="846" cy="127" r="4" fill="#0DA77D"></circle>'
+        '<path d="M818 166 V154 H832 M1114 166 V154 H1100 M818 232 V244 H832 M1114 232 V244 H1100" '
+        'fill="none" stroke="#0DA77D" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"></path>'
+        + _pixel_check_badge(966, 174, size=24.0)
         + rc_svg
     )
     station3 = _pop_in_group(station3_inner, 0.56, 0.65, dy=12, dur=dur)
 
-    # Articulated Runner Layer jogging across full runway (y=272)
+    # Articulated Pixel Runner Layer jogging across full runway (y=272)
     runner_layer = (
         '<g transform="translate(56 272)">'
         f'<animateTransform attributeName="transform" type="translate" '
@@ -820,11 +847,13 @@ def build_runway_spotlight_hero(
 
     body = (
         build_top_brand_marquee(l_txt, r_txt, dur=dur)
+        + '<g transform="translate(0 30)">'
         + build_runway_ground()
         + station1
         + station2
         + station3
         + runner_layer
+        + "</g>"
     )
     lbl = aria_label or f"{l_txt} {r_txt} · {tool_name} 跑道动态片头"
     return _wrap_runway_svg(body, lbl)
@@ -865,20 +894,20 @@ def build_runway_switch_enter_hero(
 
     # Dynamic Comparison Bar (y=198..244): State 1 (0.22..0.57) -> State 2 (0.58..0.96)
     old_p_svg, old_pw = vector_pill_badge(
-        old_badge, x=64, y=198, height=40.0, font_size=21.0,
-        bg_fill="#EF4444", bg_opacity=0.95, border_stroke="", text_fill="#FFFFFF",
-        pad_x=14.0, max_width=230.0, rx=2.0,
+        old_badge, x=64, y=198, height=40.0, font_size=18.0,
+        bg_fill="#EF4444", bg_opacity=0.94, border_stroke="", text_fill="#FFFFFF",
+        pad_x=14.0, max_width=230.0, rx=7.0,
     )
     old_arrow_x = 64 + old_pw + 12
     old_desc_x = old_arrow_x + 36
     old_d_svg, _, _ = vector_text_group(
-        old_desc, x=old_desc_x, y=206, font_size=24.0, fill="currentColor", max_width=max(120.0, 714 - old_desc_x)
+        old_desc, x=old_desc_x, y=202, font_size=21.0, fill="currentColor", max_width=max(120.0, 714 - old_desc_x)
     )
     state_old = (
         '<g opacity="0">'
         f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.22;0.27;0.565;0.58;1" dur="{dur}" repeatCount="indefinite"></animate>'
         + old_p_svg
-        + '<g><animateTransform attributeName="transform" type="translate" values="0 0;6 0;0 0" dur="0.8s" calcMode="discrete" repeatCount="indefinite"></animateTransform>'
+        + '<g><animateTransform attributeName="transform" type="translate" values="0 0;5 0;0 0" dur="0.8s" repeatCount="indefinite"></animateTransform>'
         + _pixel_right_arrow(old_arrow_x, 218.0, "#EF4444")
         + "</g>"
         + old_d_svg
@@ -886,20 +915,20 @@ def build_runway_switch_enter_hero(
     )
 
     new_p_svg, new_pw = vector_pill_badge(
-        new_badge, x=64, y=198, height=40.0, font_size=21.0,
+        new_badge, x=64, y=198, height=40.0, font_size=18.0,
         bg_fill="#0DA77D", bg_opacity=0.95, border_stroke="", text_fill="#FFFFFF",
-        pad_x=14.0, max_width=254.0, rx=2.0,
+        pad_x=14.0, max_width=254.0, rx=7.0,
     )
     new_arrow_x = 64 + new_pw + 12
     new_desc_x = new_arrow_x + 36
     new_d_svg, _, _ = vector_text_group(
-        new_desc, x=new_desc_x, y=206, font_size=24.0, fill="#0DA77D", max_width=max(120.0, 714 - new_desc_x)
+        new_desc, x=new_desc_x, y=202, font_size=21.0, fill="#0DA77D", max_width=max(120.0, 714 - new_desc_x)
     )
     state_new = (
         '<g opacity="0">'
         f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.57;0.60;0.925;0.975;1" dur="{dur}" repeatCount="indefinite"></animate>'
         + new_p_svg
-        + '<g><animateTransform attributeName="transform" type="translate" values="0 0;6 0;0 0" dur="0.8s" calcMode="discrete" repeatCount="indefinite"></animateTransform>'
+        + '<g><animateTransform attributeName="transform" type="translate" values="0 0;5 0;0 0" dur="0.8s" repeatCount="indefinite"></animateTransform>'
         + _pixel_right_arrow(new_arrow_x, 218.0, "#0DA77D")
         + "</g>"
         + new_d_svg
@@ -910,39 +939,35 @@ def build_runway_switch_enter_hero(
     guide_chevrons = (
         '<g opacity="1">'
         f'<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.24;0.30;1" dur="{dur}" repeatCount="indefinite"></animate>'
-        + _pulsing_chevrons(642, 168, count=3, step=22.0, color="#0DA77D", dur="0.95s")
+        + _pulsing_chevrons(642, 168, count=3, step=20.0, color="#0DA77D", dur="0.95s")
         + "</g>"
     )
 
     # Right Smart Workbench / Laptop (`x=760..1142, y=106..272`)
     scr_title_svg, _, _ = vector_text_group(
-        screen_title, x=1016, y=185, font_size=19.0, fill="#0F172A", max_width=150, align="center"
+        screen_title, x=1016, y=184, font_size=17.0, fill="#0F172A", max_width=150, align="center"
     )
     laptop_frame = (
-        # Crisp pixel-art laptop bezel + metallic base
-        '<rect x="774" y="106" width="356" height="152" rx="2" fill="#182438" stroke="currentColor" stroke-opacity="0.38" stroke-width="2"></rect>'
-        '<rect x="752" y="256" width="400" height="14" rx="2" fill="#64748B" fill-opacity="0.50" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.5"></rect>'
-        '<rect x="946" y="261" width="12" height="4" fill="#0DA77D"></rect>'
-        # Inner idle dark screen + 3 pixel loading squares (`0..0.48`)
-        '<rect x="786" y="118" width="332" height="128" fill="#0F1B2E"></rect>'
+        '<rect x="774" y="106" width="356" height="152" rx="12" fill="#182438" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.8"></rect>'
+        '<rect x="752" y="256" width="400" height="14" rx="5" fill="#64748B" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.2"></rect>'
+        '<circle cx="952" cy="263" r="2.8" fill="#0DA77D"></circle>'
+        '<rect x="786" y="118" width="332" height="128" rx="6" fill="#0F1B2E"></rect>'
         '<g opacity="1">'
         f'<animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.45;0.49;0.95;1" dur="{dur}" repeatCount="indefinite"></animate>'
-        '<rect x="926" y="177" width="10" height="10" fill="#34D399"><animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" begin="0s" repeatCount="indefinite"></animate></rect>'
-        '<rect x="947" y="177" width="10" height="10" fill="#34D399"><animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" begin="0.22s" repeatCount="indefinite"></animate></rect>'
-        '<rect x="968" y="177" width="10" height="10" fill="#34D399"><animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" begin="0.44s" repeatCount="indefinite"></animate></rect>'
+        '<circle cx="932" cy="182" r="5" fill="#34D399"><animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" begin="0s" repeatCount="indefinite"></animate></circle>'
+        '<circle cx="952" cy="182" r="5" fill="#34D399"><animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" begin="0.22s" repeatCount="indefinite"></animate></circle>'
+        '<circle cx="972" cy="182" r="5" fill="#34D399"><animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" begin="0.44s" repeatCount="indefinite"></animate></circle>'
         "</g>"
-        # Activated bright pixel workspace inside laptop (`0.46..0.96`)
         '<g opacity="0">'
         f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.45;0.50;0.935;0.975;1" dur="{dur}" repeatCount="indefinite"></animate>'
-        '<rect x="786" y="118" width="332" height="128" fill="#EBF7F3"></rect>'
-        '<polygon points="786,226 842,198 906,226 978,194 1054,226 1118,208 1118,246 786,246" fill="#C6EDE0"></polygon>'
-        '<rect x="806" y="132" width="16" height="16" fill="#FBBF24" fill-opacity="0.90"></rect>'
-        # Floating green-check UI recommendation card on right side of screen
-        '<rect x="926" y="132" width="178" height="96" rx="2" fill="#FFFFFF" stroke="#0DA77D" stroke-opacity="0.55" stroke-width="2"></rect>'
-        + _pixel_check_badge(1016, 159, size=26.0)
+        '<rect x="786" y="118" width="332" height="128" rx="6" fill="#EBF7F3"></rect>'
+        '<path d="M786 226 Q858 206 942 220 T1118 214 L1118 246 L786 246 Z" fill="#C6EDE0"></path>'
+        '<circle cx="814" cy="140" r="9" fill="#FBBF24" fill-opacity="0.88"></circle>'
+        '<rect x="926" y="132" width="178" height="96" rx="8" fill="#FFFFFF" stroke="#0DA77D" stroke-opacity="0.48" stroke-width="1.5"></rect>'
+        + _pixel_check_badge(1016, 159, size=24.0)
         + scr_title_svg
-        + '<rect x="944" y="213" width="142" height="6" fill="#E2E8F0"></rect>'
-        '<rect x="944" y="213" width="108" height="6" fill="#0DA77D"></rect>'
+        + '<rect x="944" y="213" width="142" height="5" rx="2.5" fill="#E2E8F0"></rect>'
+        '<rect x="944" y="213" width="108" height="5" rx="2.5" fill="#0DA77D"></rect>'
         "</g>"
         # Standing character inside laptop screen (`0.55..0.96`)
         '<g opacity="0">'
@@ -967,6 +992,7 @@ def build_runway_switch_enter_hero(
 
     body = (
         build_top_brand_marquee(l_txt, r_txt, dur=dur)
+        + '<g transform="translate(0 30)">'
         + build_runway_ground()
         + headline_group
         + state_old
@@ -974,6 +1000,7 @@ def build_runway_switch_enter_hero(
         + guide_chevrons
         + laptop_frame
         + leaping_runner
+        + "</g>"
     )
     lbl = aria_label or f"{l_txt} {r_txt} · {headline} 跃入工作台与概念切换片头"
     return _wrap_runway_svg(body, lbl)
@@ -1111,6 +1138,7 @@ def build_runway_pipeline_hero(
 
     body = (
         build_top_brand_marquee(l_txt, r_txt, dur=dur)
+        + '<g transform="translate(0 30)">'
         + build_runway_ground()
         + station1
         + conn1
@@ -1118,6 +1146,7 @@ def build_runway_pipeline_hero(
         + conn2
         + station3
         + runner_layer
+        + "</g>"
     )
     lbl = aria_label or f"{l_txt} {r_txt} · {center_tool_tag} 三站流水线跟跑片头"
     return _wrap_runway_svg(body, lbl)
